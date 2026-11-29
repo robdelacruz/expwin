@@ -1,0 +1,16 @@
+SetWindowLongPtr(hwnd, GWLP_USERDATA, data);
+MainWndData *data = GetWindowLongPtr(hwnd, GWLP_USERDATA)
+
+WinMain:
+hwnd = CreateWindowEx(... hinst, windata);
+
+WndProc:
+MainWndData *windata;
+if (msg == WM_CREATE) {
+    CREATESTRUCT *cs = (CREATESTRUCT *) lparam;
+    windata = (MainWndData *) cs->lpCreateParams;
+    SetWindowLongPtr(hwnd, GWLP_USERDATA, data);
+} else {
+    windata = (MainWndData *) GetWindowLongPtr(hwnd, GWLP_USERDATA);
+}
+

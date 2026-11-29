@@ -1,0 +1,316 @@
+#include <stdio.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <stdarg.h>
+#include <string.h>
+#include <limits.h>
+#include <assert.h>
+#include <ctype.h>
+#include <sys/types.h>
+#include <sys/stat.h>
+#include <time.h>
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#include <commctrl.h>
+
+#include "resource.h"
+#include "clib.h"
+
+#ifndef UNICODE
+#define UNICODE
+#endif
+#ifndef _UNICODE
+#define _UNICODE
+#endif
+
+typedef struct {
+    time_t date;
+    String desc;
+    float amt;
+    String cat;
+} Expense;
+
+typedef struct {
+    Array expenses;
+} ExpensesWin;
+
+Arena __GScratch1;
+
+Arena getScratch1() {
+    return __GScratch1;
+}
+
+// Convert UTF-8 str to widechar string 
+wchar_t *WStringNew(Arena *arena, char *src) {
+    // Allocate space for wstr
+    int wstr_len = MultiByteToWideChar(CP_UTF8, 0, src, -1, NULL, 0);
+    assert(wstr_len > 0);
+    wchar_t *wstr = ArenaAlloc(arena, wstr_len*sizeof(wchar_t));
+
+    // Convert src to wstr
+    MultiByteToWideChar(CP_UTF8, 0, src, -1, wstr, wstr_len);
+    return wstr;
+}
+
+void getExpenseFilename(String *retFilename) {
+    char defaultFilename[] = "expenses";
+
+    char *path = getenv("EXPFILE");
+    if (path && strlen(path) > 0) {
+        StringAssign(retFilename, path);
+        return;
+    }
+
+    path = getenv("USERPROFILE");
+    if (path && strlen(path) > 0) {
+        StringAssignFormat(retFilename, "%s\\%s", path, defaultFilename);
+        return;
+    }
+
+    char *homedrive = getenv("HOMEDRIVE");
+    char *homepath = getenv("HOMEPATH");
+    if (homedrive && homepath) {
+        StringAssignFormat(retFilename, "%s%s\\%s", homedrive, homepath, defaultFilename);
+        return;
+    }
+
+    // Can't determine home directory, so just use current directory
+    StringAssign(retFilename, defaultFilename);
+}
+
+// Make sure file exists. Create empty file if it doesn't exist.
+void touch_file(char *file) {
+    struct stat st;
+    if (stat(file, &st) == -1) {
+        FILE *f = fopen(file, "a");
+        if (f == NULL) {
+            fprintf(stderr, "Error creating file %s: %s\n", file, strerror(errno));
+            return;
+        }
+        fclose(f);
+        fprintf(stderr, "File created: %s\n", file);
+    }
+}
+
+// Remoe trailing \n, \r chars.
+void chomp(char *buf) {
+    int buf_len = strlen(buf);
+    for (int i=buf_len-1; i >= 0; i--) {
+        if (buf[i] != '\n' && buf[i] != '\r')
+            break;
+        buf[i] = 0;
+    }
+}
+
+time_t isodate_to_time(Arena scratch, String isodate) {
+    Array dateparts = StringSplit(&scratch, isodate, "-");
+    if (dateparts.len != 3)
+        return 0;
+
+    String *syear = ArrayItem(dateparts, 0);
+    String *smonth = ArrayItem(dateparts, 1);
+    String *sday = ArrayItem(dateparts, 2);
+    int year = atoi(CSTRP(syear));
+    int month = atoi(CSTRP(smonth));
+    int day = atoi(CSTRP(sday));
+    if (year == 0 || month == 0 || day == 0)
+        return 0;
+
+    struct tm tm = {0};
+    tm.tm_year = year - 1900;
+    tm.tm_mon = month-1;
+    tm.tm_mday = day;
+    time_t retdate = mktime(&tm);
+    if (retdate == -1) {
+        fprintf(stderr, "mktime() %d,%d,%d: %s\n", year, month, day, strerror(errno));
+        return 0;
+    }
+
+    return retdate;
+}
+
+void readExpenses(Arena scratch, Array *expenses) {
+    String expfile = StringNew0(&scratch);
+    getExpenseFilename(&expfile);
+
+    touch_file(CSTR(expfile));
+
+    FILE *f = fopen(CSTR(expfile), "r");
+    if (f == NULL) {
+        fprintf(stderr, "Error opening %s: %s\n", CSTR(expfile), strerror(errno));
+        return;
+    }
+
+    char buf[1024];
+    while (fgets(buf, sizeof(buf), f)) {
+        Arena scratch2 = scratch;
+
+        chomp(buf);
+        if (strlen(buf) == 0)
+            continue;
+
+        String expline = StringNew(&scratch2, buf);
+        Array ss = StringSplit(&scratch2, expline, "; ");
+        if (ss.len < 5)
+            continue;
+
+        Expense exp;
+        String *sdate = ArrayItem(ss, 0);
+        String *stime = ArrayItem(ss, 1);
+        String *desc = ArrayItem(ss, 2);
+        String *amt = ArrayItem(ss, 3);
+        String *cat = ArrayItem(ss, 4);
+        exp.date = isodate_to_time(scratch2, *sdate);
+        exp.desc = StringDup(expenses->arena, *desc);
+        exp.amt = atof(CSTRP(amt));
+        exp.cat = StringDup(expenses->arena, *cat);
+        ArrayAppend(expenses, &exp);
+    }
+}
+
+LRESULT CALLBACK MainProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
+	PAINTSTRUCT ps;
+	HDC hdc;
+    static HWND hlv;
+
+    Arena scratch = getScratch1();
+    ExpensesWin * expwin = (ExpensesWin *) GetWindowLongPtr(hwnd, GWLP_USERDATA);
+
+    if (msg == WM_CREATE) {
+        CREATESTRUCT *createstruct = (CREATESTRUCT *) lp;
+        ExpensesWin *expwin = (ExpensesWin *) createstruct->lpCreateParams;
+        SetWindowLongPtr(hwnd, GWLP_USERDATA, (LONG_PTR) expwin);
+
+        HINSTANCE hinst = ((CREATESTRUCT *) lp)->hInstance;
+        hlv = CreateWindow(WC_LISTVIEW, L"",
+                               WS_BORDER | WS_CHILD | WS_VISIBLE | LVS_REPORT | LVS_SINGLESEL | LVS_SHOWSELALWAYS,
+                               CW_USEDEFAULT,CW_USEDEFAULT, CW_USEDEFAULT,CW_USEDEFAULT,
+                               hwnd, (HMENU) ID_EXPENSES_VIEW, hinst, NULL);
+
+        DWORD fstyle = LVS_EX_FULLROWSELECT | LVS_EX_DOUBLEBUFFER;
+        SendMessage(hlv, LVM_SETEXTENDEDLISTVIEWSTYLE, fstyle, fstyle);
+
+        LVCOLUMN col = {0};
+        col.mask = LVCF_TEXT | LVCF_WIDTH | LVCF_SUBITEM | LVCF_FMT;
+
+        col.iSubItem = 0;
+        col.pszText = L"Date";
+        col.cx = 100;
+        col.fmt = LVCFMT_LEFT;
+        SendMessage(hlv, LVM_INSERTCOLUMN, 0, (LPARAM) &col);
+
+        col.iSubItem = 1;
+        col.pszText = L"Description";
+        col.cx = 150;
+        col.fmt = LVCFMT_LEFT;
+        SendMessage(hlv, LVM_INSERTCOLUMN, 1, (LPARAM) &col);
+
+        col.iSubItem = 2;
+        col.pszText = L"Amount";
+        col.cx = 100;
+        col.fmt = LVCFMT_RIGHT;
+        SendMessage(hlv, LVM_INSERTCOLUMN, 2, (LPARAM) &col);
+
+        col.iSubItem = 3;
+        col.pszText = L"Category";
+        col.cx = 150;
+        col.fmt = LVCFMT_LEFT;
+        SendMessage(hlv, LVM_INSERTCOLUMN, 3, (LPARAM) &col);
+
+        Array expenses = expwin->expenses;
+        for (int i=0; i < expenses.len; i++) {
+            Arena scratch2 = scratch;
+            Expense *exp = ArrayItem(expenses, i);
+
+            char bufdate[32];
+            struct tm tm;
+            localtime_s(&tm, &exp->date);
+            strftime(bufdate, sizeof(bufdate), "%F", &tm);
+
+            LVITEM item = {0};
+            item.mask = LVIF_TEXT;
+            item.iItem = i; 
+            item.iSubItem = 0;
+            item.pszText = WStringNew(&scratch2, bufdate);
+            SendMessage(hlv, LVM_INSERTITEM, 0, (LPARAM) &item);
+
+            item.iSubItem = 1;
+            item.pszText = WStringNew(&scratch2, CSTR(exp->desc));
+            SendMessage(hlv, LVM_SETITEMTEXT, i, (LPARAM) &item);
+
+            item.iSubItem = 2;
+            String samt = StringFormat(&scratch2, "%.2f", exp->amt);
+            item.pszText = WStringNew(&scratch2, CSTR(samt));
+            SendMessage(hlv, LVM_SETITEMTEXT, i, (LPARAM) &item);
+
+            item.iSubItem = 3;
+            item.pszText = WStringNew(&scratch2, CSTR(exp->cat));
+            SendMessage(hlv, LVM_SETITEMTEXT, i, (LPARAM) &item);
+        }
+
+        return 0;
+    } else if (msg == WM_SIZE) {
+        RECT rc;
+        GetClientRect(hwnd, &rc);
+
+        HWND hlv = GetDlgItem(hwnd, ID_EXPENSES_VIEW);
+        int xmargin = 5;
+        int ymargin = 5;
+        MoveWindow(hlv, xmargin,ymargin, rc.right-xmargin*2,rc.bottom-ymargin*2, TRUE);
+    } else if (msg == WM_PAINT) {
+		hdc = BeginPaint(hwnd, &ps);
+		EndPaint(hwnd, &ps);
+		return 0;
+    } else if (msg == WM_DESTROY) {
+		PostQuitMessage(0);
+		return 0;
+    }
+	return DefWindowProc(hwnd, msg, wp, lp);
+}
+
+int WINAPI WinMain(HINSTANCE hinst, HINSTANCE hprev, LPSTR cmd, int nCmdShow) {
+    INITCOMMONCONTROLSEX icex = {0};
+    icex.dwSize = sizeof(INITCOMMONCONTROLSEX);
+    icex.dwICC = ICC_LISTVIEW_CLASSES;
+    if (!InitCommonControlsEx(&icex)) return 1;
+
+    WNDCLASSEX wc = {0};
+	wc.cbSize = sizeof(WNDCLASSEX);
+	wc.style = CS_HREDRAW | CS_VREDRAW;
+	wc.lpfnWndProc = MainProc;
+	wc.hInstance = hinst;
+	wc.hIcon = LoadIcon(NULL, IDI_APPLICATION);
+	wc.hIconSm = LoadIcon(NULL, IDI_APPLICATION);
+	wc.hCursor = LoadCursor(NULL, IDC_ARROW);
+	wc.hbrBackground = (HBRUSH) GetStockObject(WHITE_BRUSH);
+	wc.lpszMenuName = MAKEINTRESOURCE(IDR_MAIN_MENU);
+	wc.lpszClassName = L"MainClass";
+
+	RegisterClassExW(&wc);
+
+    __GScratch1 = ArenaNew(1024*1024);
+    Arena expensesArena = ArenaNew(1024*1024);
+    Arena scratch = __GScratch1;
+
+    String expfile = StringNew0(&scratch);
+    getExpenseFilename(&expfile);
+    printf("Expense filename: '%s'\n", CSTR(expfile));
+
+    ExpensesWin expwin;
+    expwin.expenses = ArrayNew(&expensesArena, 5000, sizeof(Expense));
+    readExpenses(scratch, &expwin.expenses);
+
+    HWND hwnd = CreateWindow(L"MainClass", L"ExpWin",
+                             WS_OVERLAPPEDWINDOW | WS_VISIBLE,
+                             0,0, 400,400,
+                             NULL, NULL, hinst, &expwin);
+
+    MSG msg;
+	while (GetMessage(&msg, NULL, 0, 0)) {
+		TranslateMessage(&msg);
+		DispatchMessage(&msg);
+	}
+
+	return 0;
+}
+
