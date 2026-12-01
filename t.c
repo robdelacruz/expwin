@@ -171,7 +171,6 @@ void readExpenses(Arena scratch, Array *expenses) {
 LRESULT CALLBACK MainProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
 	PAINTSTRUCT ps;
 	HDC hdc;
-    static HWND hlv;
 
     Arena scratch = getScratch1();
     ExpensesWin * expwin = (ExpensesWin *) GetWindowLongPtr(hwnd, GWLP_USERDATA);
@@ -182,13 +181,20 @@ LRESULT CALLBACK MainProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         SetWindowLongPtr(hwnd, GWLP_USERDATA, (LONG_PTR) expwin);
 
         HINSTANCE hinst = ((CREATESTRUCT *) lp)->hInstance;
-        hlv = CreateWindow(WC_LISTVIEW, L"",
-                               WS_BORDER | WS_CHILD | WS_VISIBLE | LVS_REPORT | LVS_SINGLESEL | LVS_SHOWSELALWAYS,
-                               CW_USEDEFAULT,CW_USEDEFAULT, CW_USEDEFAULT,CW_USEDEFAULT,
-                               hwnd, (HMENU) ID_EXPENSES_VIEW, hinst, NULL);
-
+        HWND hlv = CreateWindow(WC_LISTVIEW, L"",
+                           WS_BORDER | WS_CHILD | WS_VISIBLE | LVS_REPORT | LVS_SINGLESEL | LVS_SHOWSELALWAYS,
+                           0,0,0,0,
+                           hwnd, (HMENU) IDC_EXPENSES_VIEW, hinst, NULL);
+        assert(hlv != NULL);
         DWORD fstyle = LVS_EX_FULLROWSELECT | LVS_EX_DOUBLEBUFFER;
         SendMessage(hlv, LVM_SETEXTENDEDLISTVIEWSTYLE, fstyle, fstyle);
+
+        HWND hcal = CreateWindow(MONTHCAL_CLASS, L"",
+                            WS_BORDER | WS_CHILD | WS_VISIBLE | MCS_DAYSTATE,
+                            0,0,0,0,
+                            hwnd, (HMENU) IDC_CAL, hinst, NULL);
+        assert(hcal != NULL);
+        SendMessage(hcal, MCM_SETCURRENTVIEW, 0, MCMV_MONTH);
 
         LVCOLUMN col = {0};
         col.mask = LVCF_TEXT | LVCF_WIDTH | LVCF_SUBITEM | LVCF_FMT;
@@ -253,10 +259,26 @@ LRESULT CALLBACK MainProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         RECT rc;
         GetClientRect(hwnd, &rc);
 
-        HWND hlv = GetDlgItem(hwnd, ID_EXPENSES_VIEW);
+        HWND hlv = GetDlgItem(hwnd, IDC_EXPENSES_VIEW);
+        assert(hlv != NULL);
+
+        HWND hcal = GetDlgItem(hwnd, IDC_CAL);
+        assert(hcal != NULL);
+
         int xmargin = 5;
         int ymargin = 5;
-        MoveWindow(hlv, xmargin,ymargin, rc.right-xmargin*2,rc.bottom-ymargin*2, TRUE);
+
+        int x = 0, y = 0;
+        int colwidth = rc.right/2;
+        int colheight = rc.bottom;
+
+        MoveWindow(hlv, x,y, colwidth,colheight, TRUE);
+        x = colwidth;
+        y = 0;
+
+        RECT rcCal;
+        SendMessage(hcal, MCM_GETMINREQRECT, 0, (LPARAM) &rcCal);
+        MoveWindow(hcal, x,y, rcCal.right,rcCal.bottom, TRUE);
     } else if (msg == WM_PAINT) {
 		hdc = BeginPaint(hwnd, &ps);
 		EndPaint(hwnd, &ps);
