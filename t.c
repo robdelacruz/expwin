@@ -190,7 +190,7 @@ LRESULT CALLBACK MainProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         SendMessage(hlv, LVM_SETEXTENDEDLISTVIEWSTYLE, fstyle, fstyle);
 
         HWND hcal = CreateWindow(MONTHCAL_CLASS, L"",
-                            WS_BORDER | WS_CHILD | WS_VISIBLE | MCS_DAYSTATE,
+                            WS_BORDER | WS_CHILD | WS_VISIBLE | MCS_NOTODAYCIRCLE | MCS_NOTODAY,
                             0,0,0,0,
                             hwnd, (HMENU) IDC_CAL, hinst, NULL);
         assert(hcal != NULL);
@@ -265,20 +265,25 @@ LRESULT CALLBACK MainProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         HWND hcal = GetDlgItem(hwnd, IDC_CAL);
         assert(hcal != NULL);
 
-        int xmargin = 5;
-        int ymargin = 5;
-
         int x = 0, y = 0;
         int colwidth = rc.right/2;
         int colheight = rc.bottom;
+        int xmargin = 5;
+        int ymargin = 5;
 
-        MoveWindow(hlv, x,y, colwidth,colheight, TRUE);
+        // Listview
+        //MoveWindow(hlv, x,y, colwidth,colheight, TRUE);
+        MoveWindow(hlv, x,y, rc.right,rc.bottom, TRUE);
+        SendMessage(hlv, LVM_SETCOLUMNWIDTH, 0, LVSCW_AUTOSIZE);
+        SendMessage(hlv, LVM_SETCOLUMNWIDTH, 2, LVSCW_AUTOSIZE);
+        SendMessage(hlv, LVM_SETCOLUMNWIDTH, 3, LVSCW_AUTOSIZE_USEHEADER);
+
+        // Calendar
         x = colwidth;
         y = 0;
-
         RECT rcCal;
         SendMessage(hcal, MCM_GETMINREQRECT, 0, (LPARAM) &rcCal);
-        MoveWindow(hcal, x,y, rcCal.right,rcCal.bottom, TRUE);
+//        MoveWindow(hcal, x,y, rcCal.right,rcCal.bottom, TRUE);
     } else if (msg == WM_PAINT) {
 		hdc = BeginPaint(hwnd, &ps);
 		EndPaint(hwnd, &ps);
