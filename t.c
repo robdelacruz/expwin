@@ -23,6 +23,9 @@
 #define _UNICODE
 #endif
 
+LRESULT CALLBACK MainProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp);
+INT_PTR CALLBACK SelectTimeSpanDlgProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp);
+
 typedef struct {
     time_t date;
     String desc;
@@ -291,8 +294,29 @@ LRESULT CALLBACK MainProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     } else if (msg == WM_DESTROY) {
 		PostQuitMessage(0);
 		return 0;
+    } else if (msg == WM_COMMAND) {
+        if (LOWORD(wp) == ID_FILE_SELECTTIMESPAN) {
+            DialogBoxParam(GetModuleHandle(NULL), MAKEINTRESOURCE(IDD_SELECTTIMESPAN), hwnd, SelectTimeSpanDlgProc, (LPARAM) NULL);
+        }
+        return 0;
     }
 	return DefWindowProc(hwnd, msg, wp, lp);
+}
+
+INT_PTR CALLBACK SelectTimeSpanDlgProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
+    if (msg == WM_INITDIALOG) {
+        return TRUE;
+    } else if (msg == WM_COMMAND) {
+        if (LOWORD(wp) == IDOK) {
+            EndDialog(hwnd, IDOK);
+            return TRUE;
+        } else if (LOWORD(wp) == IDCANCEL) {
+            EndDialog(hwnd, IDCANCEL);
+            return TRUE;
+        }
+        return FALSE;
+    }
+    return FALSE;
 }
 
 int WINAPI WinMain(HINSTANCE hinst, HINSTANCE hprev, LPSTR cmd, int nCmdShow) {
