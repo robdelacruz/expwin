@@ -24,7 +24,7 @@
 #endif
 
 LRESULT CALLBACK MainProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp);
-INT_PTR CALLBACK SelectTimeSpanDlgProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp);
+INT_PTR CALLBACK TimeSpanDlgProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp);
 
 typedef struct {
     time_t date;
@@ -188,16 +188,8 @@ LRESULT CALLBACK MainProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                            WS_BORDER | WS_CHILD | WS_VISIBLE | LVS_REPORT | LVS_SINGLESEL | LVS_SHOWSELALWAYS,
                            0,0,0,0,
                            hwnd, (HMENU) IDC_EXPENSES_VIEW, hinst, NULL);
-        assert(hlv != NULL);
         DWORD fstyle = LVS_EX_FULLROWSELECT | LVS_EX_DOUBLEBUFFER;
         SendMessage(hlv, LVM_SETEXTENDEDLISTVIEWSTYLE, fstyle, fstyle);
-
-        HWND hcal = CreateWindow(MONTHCAL_CLASS, L"",
-                            WS_BORDER | WS_CHILD | WS_VISIBLE | MCS_NOTODAYCIRCLE | MCS_NOTODAY,
-                            0,0,0,0,
-                            hwnd, (HMENU) IDC_CAL, hinst, NULL);
-        assert(hcal != NULL);
-        SendMessage(hcal, MCM_SETCURRENTVIEW, 0, MCMV_MONTH);
 
         LVCOLUMN col = {0};
         col.mask = LVCF_TEXT | LVCF_WIDTH | LVCF_SUBITEM | LVCF_FMT;
@@ -262,12 +254,6 @@ LRESULT CALLBACK MainProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         RECT rc;
         GetClientRect(hwnd, &rc);
 
-        HWND hlv = GetDlgItem(hwnd, IDC_EXPENSES_VIEW);
-        assert(hlv != NULL);
-
-        HWND hcal = GetDlgItem(hwnd, IDC_CAL);
-        assert(hcal != NULL);
-
         int x = 0, y = 0;
         int colwidth = rc.right/2;
         int colheight = rc.bottom;
@@ -275,18 +261,11 @@ LRESULT CALLBACK MainProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         int ymargin = 5;
 
         // Listview
-        //MoveWindow(hlv, x,y, colwidth,colheight, TRUE);
+        HWND hlv = GetDlgItem(hwnd, IDC_EXPENSES_VIEW);
         MoveWindow(hlv, x,y, rc.right,rc.bottom, TRUE);
         SendMessage(hlv, LVM_SETCOLUMNWIDTH, 0, LVSCW_AUTOSIZE);
         SendMessage(hlv, LVM_SETCOLUMNWIDTH, 2, LVSCW_AUTOSIZE);
         SendMessage(hlv, LVM_SETCOLUMNWIDTH, 3, LVSCW_AUTOSIZE_USEHEADER);
-
-        // Calendar
-        x = colwidth;
-        y = 0;
-        RECT rcCal;
-        SendMessage(hcal, MCM_GETMINREQRECT, 0, (LPARAM) &rcCal);
-//        MoveWindow(hcal, x,y, rcCal.right,rcCal.bottom, TRUE);
     } else if (msg == WM_PAINT) {
 		hdc = BeginPaint(hwnd, &ps);
 		EndPaint(hwnd, &ps);
@@ -296,15 +275,37 @@ LRESULT CALLBACK MainProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
 		return 0;
     } else if (msg == WM_COMMAND) {
         if (LOWORD(wp) == ID_FILE_SELECTTIMESPAN) {
-            DialogBoxParam(GetModuleHandle(NULL), MAKEINTRESOURCE(IDD_SELECTTIMESPAN), hwnd, SelectTimeSpanDlgProc, (LPARAM) NULL);
+            DialogBoxParam(GetModuleHandle(NULL), MAKEINTRESOURCE(IDD_SELECTTIMESPAN), hwnd, TimeSpanDlgProc, (LPARAM) NULL);
         }
         return 0;
     }
 	return DefWindowProc(hwnd, msg, wp, lp);
 }
 
-INT_PTR CALLBACK SelectTimeSpanDlgProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
+INT_PTR CALLBACK TimeSpanDlgProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     if (msg == WM_INITDIALOG) {
+        HWND hspin = GetDlgItem(hwnd, IDC_YEARSPIN);
+        SendMessage(hspin, UDM_SETRANGE, 0, (LPARAM) ((1900 << 16) + 2050)); // 1900 - 2050 spin range
+
+        HWND hedit = GetDlgItem(hwnd, IDC_YEAREDIT);
+        SendMessage(hedit, WM_SETTEXT, 0, (LPARAM) L"2026");
+
+        HWND hmonthcb = GetDlgItem(hwnd, IDC_MONTHCB);
+        SendMessage(hmonthcb, CB_ADDSTRING, 0, (LPARAM) L"January");
+        SendMessage(hmonthcb, CB_ADDSTRING, 0, (LPARAM) L"February");
+        SendMessage(hmonthcb, CB_ADDSTRING, 0, (LPARAM) L"March");
+        SendMessage(hmonthcb, CB_ADDSTRING, 0, (LPARAM) L"April");
+        SendMessage(hmonthcb, CB_ADDSTRING, 0, (LPARAM) L"May");
+        SendMessage(hmonthcb, CB_ADDSTRING, 0, (LPARAM) L"June");
+        SendMessage(hmonthcb, CB_ADDSTRING, 0, (LPARAM) L"July");
+        SendMessage(hmonthcb, CB_ADDSTRING, 0, (LPARAM) L"August");
+        SendMessage(hmonthcb, CB_ADDSTRING, 0, (LPARAM) L"September");
+        SendMessage(hmonthcb, CB_ADDSTRING, 0, (LPARAM) L"October");
+        SendMessage(hmonthcb, CB_ADDSTRING, 0, (LPARAM) L"November");
+        SendMessage(hmonthcb, CB_ADDSTRING, 0, (LPARAM) L"December");
+        int month = 12;
+        SendMessage(hmonthcb, CB_SETCURSEL, month-1, 0);
+
         return TRUE;
     } else if (msg == WM_COMMAND) {
         if (LOWORD(wp) == IDOK) {
@@ -349,7 +350,7 @@ int WINAPI WinMain(HINSTANCE hinst, HINSTANCE hprev, LPSTR cmd, int nCmdShow) {
 
     ExpensesWin expwin;
     expwin.expenses = ArrayNew(&expensesArena, 5000, sizeof(Expense));
-    readExpenses(scratch, &expwin.expenses);
+//    readExpenses(scratch, &expwin.expenses);
 
     HWND hwnd = CreateWindow(L"MainClass", L"ExpWin",
                              WS_OVERLAPPEDWINDOW | WS_VISIBLE,

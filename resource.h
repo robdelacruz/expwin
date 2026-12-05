@@ -15,8 +15,8 @@
 #define IDC_TIMESPAN_MONTH      1001
 #define IDC_TIMESPAN_YEAR       1002
 #define IDC_TIMESPAN_RANGE      1003
-#define IDC_EDIT_YEAR           1004
 #define IDC_YEAREDIT            1004
-#define IDC_MONTHCB             1006
+#define IDC_MONTHCB             1005
+#define IDC_YEARSPIN            1006
 
 #endif
