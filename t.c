@@ -26,6 +26,10 @@
 LRESULT CALLBACK MainProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp);
 INT_PTR CALLBACK TimeSpanDlgProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp);
 
+#define LPCREATEPARAMS(lparam) ((CREATESTRUCT *)lparam)->lpCreateParams
+#define SetWindowUserData(hwnd, p) SetWindowLongPtr(hwnd, GWLP_USERDATA, (LONG_PTR) p)
+#define GetWindowUserData(hwnd) GetWindowLongPtr(hwnd, GWLP_USERDATA)
+
 typedef struct {
     time_t date;
     String desc;
@@ -34,13 +38,26 @@ typedef struct {
 } Expense;
 
 typedef struct {
+    Arena scratch;
     Array expenses;
-} ExpensesWin;
+} MainWin;
 
-Arena __GScratch1;
+typedef struct {
+    Arena scratch;
+    SYSTEMTIME timespan;
+} TimeSpanDlg;
 
-Arena getScratch1() {
-    return __GScratch1;
+void printLastError() {
+    LPWSTR buf;
+    DWORD err = GetLastError();
+
+    int z = FormatMessage(FORMAT_MESSAGE_ALLOCATE_BUFFER | FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS,
+                          NULL, err, MAKELANGID(LANG_NEUTRAL, SUBLANG_DEFAULT),
+                          (LPTSTR) &buf, 0, NULL);
+    if (z != 0) {
+        MessageBox(NULL, (LPCTSTR) buf, L"Error", MB_OK);
+    }
+    LocalFree(buf);
 }
 
 // Convert UTF-8 str to widechar string 
@@ -171,18 +188,64 @@ void readExpenses(Arena scratch, Array *expenses) {
     }
 }
 
-LRESULT CALLBACK MainProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
-	PAINTSTRUCT ps;
-	HDC hdc;
+int WINAPI WinMain(HINSTANCE hinst, HINSTANCE hprev, LPSTR cmd, int nCmdShow) {
+    INITCOMMONCONTROLSEX icex = {0};
+    icex.dwSize = sizeof(INITCOMMONCONTROLSEX);
+    icex.dwICC = ICC_LISTVIEW_CLASSES;
+    if (!InitCommonControlsEx(&icex)) return 1;
 
-    Arena scratch = getScratch1();
-    ExpensesWin * expwin = (ExpensesWin *) GetWindowLongPtr(hwnd, GWLP_USERDATA);
+    WNDCLASSEX wc = {0};
+	wc.cbSize = sizeof(WNDCLASSEX);
+	wc.style = CS_HREDRAW | CS_VREDRAW;
+	wc.lpfnWndProc = MainProc;
+	wc.hInstance = hinst;
+	wc.hIcon = LoadIcon(NULL, IDI_APPLICATION);
+	wc.hIconSm = LoadIcon(NULL, IDI_APPLICATION);
+	wc.hCursor = LoadCursor(NULL, IDC_ARROW);
+	wc.hbrBackground = (HBRUSH) GetStockObject(WHITE_BRUSH);
+	wc.lpszMenuName = MAKEINTRESOURCE(IDR_MAIN_MENU);
+	wc.lpszClassName = L"MainClass";
+
+	RegisterClassExW(&wc);
+
+    Arena scratch = ArenaNew(1024*1024);
+    Arena expensesArena = ArenaNew(1024*1024);
+
+    String expfile = StringNew0(&scratch);
+    getExpenseFilename(&expfile);
+    printf("Expense filename: '%s'\n", CSTR(expfile));
+
+    MainWin win;
+    win.scratch = scratch;
+    win.expenses = ArrayNew(&expensesArena, 5000, sizeof(Expense));
+    readExpenses(win.scratch, &win.expenses);
+
+    HWND hwnd = CreateWindow(L"MainClass", L"ExpWin",
+                             WS_OVERLAPPEDWINDOW | WS_VISIBLE,
+                             0,0, 400,400,
+                             NULL, NULL, hinst, &win);
+
+    MSG msg;
+	while (GetMessage(&msg, NULL, 0, 0)) {
+		TranslateMessage(&msg);
+		DispatchMessage(&msg);
+	}
+
+	return 0;
+}
+
+LRESULT CALLBACK MainProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
+    if (msg == WM_CREATE)
+        SetWindowUserData(hwnd, LPCREATEPARAMS(lp));
+
+    MainWin *win = (MainWin *) GetWindowUserData(hwnd);
+    if (win == NULL)
+        return DefWindowProc(hwnd, msg, wp, lp);
+    Arena scratch = win->scratch;
+    assert(win != NULL);
+    assert(scratch.cap > 0);
 
     if (msg == WM_CREATE) {
-        CREATESTRUCT *createstruct = (CREATESTRUCT *) lp;
-        ExpensesWin *expwin = (ExpensesWin *) createstruct->lpCreateParams;
-        SetWindowLongPtr(hwnd, GWLP_USERDATA, (LONG_PTR) expwin);
-
         HINSTANCE hinst = ((CREATESTRUCT *) lp)->hInstance;
         HWND hlv = CreateWindow(WC_LISTVIEW, L"",
                            WS_BORDER | WS_CHILD | WS_VISIBLE | LVS_REPORT | LVS_SINGLESEL | LVS_SHOWSELALWAYS,
@@ -218,7 +281,7 @@ LRESULT CALLBACK MainProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         col.fmt = LVCFMT_LEFT;
         SendMessage(hlv, LVM_INSERTCOLUMN, 3, (LPARAM) &col);
 
-        Array expenses = expwin->expenses;
+        Array expenses = win->expenses;
         for (int i=0; i < expenses.len; i++) {
             Arena scratch2 = scratch;
             Expense *exp = ArrayItem(expenses, i);
@@ -250,7 +313,9 @@ LRESULT CALLBACK MainProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         }
 
         return 0;
-    } else if (msg == WM_SIZE) {
+    }
+
+    if (msg == WM_SIZE) {
         RECT rc;
         GetClientRect(hwnd, &rc);
 
@@ -267,7 +332,8 @@ LRESULT CALLBACK MainProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         SendMessage(hlv, LVM_SETCOLUMNWIDTH, 2, LVSCW_AUTOSIZE);
         SendMessage(hlv, LVM_SETCOLUMNWIDTH, 3, LVSCW_AUTOSIZE_USEHEADER);
     } else if (msg == WM_PAINT) {
-		hdc = BeginPaint(hwnd, &ps);
+        PAINTSTRUCT ps;
+		HDC hdc = BeginPaint(hwnd, &ps);
 		EndPaint(hwnd, &ps);
 		return 0;
     } else if (msg == WM_DESTROY) {
@@ -275,7 +341,12 @@ LRESULT CALLBACK MainProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
 		return 0;
     } else if (msg == WM_COMMAND) {
         if (LOWORD(wp) == ID_FILE_SELECTTIMESPAN) {
-            DialogBoxParam(GetModuleHandle(NULL), MAKEINTRESOURCE(IDD_SELECTTIMESPAN), hwnd, TimeSpanDlgProc, (LPARAM) NULL);
+            TimeSpanDlg dlg = {0};
+            dlg.scratch = scratch;
+            dlg.timespan.wYear = 2016;
+            dlg.timespan.wMonth = 7;
+            dlg.timespan.wDay = 31;
+            DialogBoxParam(GetModuleHandle(NULL), MAKEINTRESOURCE(IDD_SELECTTIMESPAN), hwnd, TimeSpanDlgProc, (LPARAM) &dlg);
         }
         return 0;
     }
@@ -283,12 +354,23 @@ LRESULT CALLBACK MainProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
 }
 
 INT_PTR CALLBACK TimeSpanDlgProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
+    if (msg == WM_INITDIALOG)
+        SetWindowUserData(hwnd, lp);
+
+    TimeSpanDlg *dlg = (TimeSpanDlg *) GetWindowUserData(hwnd);
+    if (dlg == NULL)
+        return FALSE;
+    Arena scratch = dlg->scratch;
+    assert(dlg != NULL);
+    assert(scratch.cap > 0);
+
     if (msg == WM_INITDIALOG) {
         HWND hspin = GetDlgItem(hwnd, IDC_YEARSPIN);
         SendMessage(hspin, UDM_SETRANGE, 0, (LPARAM) ((1900 << 16) + 2050)); // 1900 - 2050 spin range
 
         HWND hedit = GetDlgItem(hwnd, IDC_YEAREDIT);
-        SendMessage(hedit, WM_SETTEXT, 0, (LPARAM) L"2026");
+        String syear = StringFormat(&scratch, "%d", dlg->timespan.wYear);
+        SendMessage(hedit, WM_SETTEXT, 0, (LPARAM) WStringNew(&scratch, CSTR(syear)));
 
         HWND hmonthcb = GetDlgItem(hwnd, IDC_MONTHCB);
         SendMessage(hmonthcb, CB_ADDSTRING, 0, (LPARAM) L"January");
@@ -303,12 +385,15 @@ INT_PTR CALLBACK TimeSpanDlgProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         SendMessage(hmonthcb, CB_ADDSTRING, 0, (LPARAM) L"October");
         SendMessage(hmonthcb, CB_ADDSTRING, 0, (LPARAM) L"November");
         SendMessage(hmonthcb, CB_ADDSTRING, 0, (LPARAM) L"December");
-        int month = 12;
-        SendMessage(hmonthcb, CB_SETCURSEL, month-1, 0);
+        SendMessage(hmonthcb, CB_SETCURSEL, dlg->timespan.wMonth-1, 0);
 
         return TRUE;
-    } else if (msg == WM_COMMAND) {
+    }
+
+    if (msg == WM_COMMAND) {
         if (LOWORD(wp) == IDOK) {
+            String s = StringFormat(&scratch, "(allocated message)");
+            printf("TimeSpanDlgProc OK: '%s'\n", CSTR(s));
             EndDialog(hwnd, IDOK);
             return TRUE;
         } else if (LOWORD(wp) == IDCANCEL) {
@@ -318,51 +403,5 @@ INT_PTR CALLBACK TimeSpanDlgProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         return FALSE;
     }
     return FALSE;
-}
-
-int WINAPI WinMain(HINSTANCE hinst, HINSTANCE hprev, LPSTR cmd, int nCmdShow) {
-    INITCOMMONCONTROLSEX icex = {0};
-    icex.dwSize = sizeof(INITCOMMONCONTROLSEX);
-    icex.dwICC = ICC_LISTVIEW_CLASSES;
-    if (!InitCommonControlsEx(&icex)) return 1;
-
-    WNDCLASSEX wc = {0};
-	wc.cbSize = sizeof(WNDCLASSEX);
-	wc.style = CS_HREDRAW | CS_VREDRAW;
-	wc.lpfnWndProc = MainProc;
-	wc.hInstance = hinst;
-	wc.hIcon = LoadIcon(NULL, IDI_APPLICATION);
-	wc.hIconSm = LoadIcon(NULL, IDI_APPLICATION);
-	wc.hCursor = LoadCursor(NULL, IDC_ARROW);
-	wc.hbrBackground = (HBRUSH) GetStockObject(WHITE_BRUSH);
-	wc.lpszMenuName = MAKEINTRESOURCE(IDR_MAIN_MENU);
-	wc.lpszClassName = L"MainClass";
-
-	RegisterClassExW(&wc);
-
-    __GScratch1 = ArenaNew(1024*1024);
-    Arena expensesArena = ArenaNew(1024*1024);
-    Arena scratch = __GScratch1;
-
-    String expfile = StringNew0(&scratch);
-    getExpenseFilename(&expfile);
-    printf("Expense filename: '%s'\n", CSTR(expfile));
-
-    ExpensesWin expwin;
-    expwin.expenses = ArrayNew(&expensesArena, 5000, sizeof(Expense));
-//    readExpenses(scratch, &expwin.expenses);
-
-    HWND hwnd = CreateWindow(L"MainClass", L"ExpWin",
-                             WS_OVERLAPPEDWINDOW | WS_VISIBLE,
-                             0,0, 400,400,
-                             NULL, NULL, hinst, &expwin);
-
-    MSG msg;
-	while (GetMessage(&msg, NULL, 0, 0)) {
-		TranslateMessage(&msg);
-		DispatchMessage(&msg);
-	}
-
-	return 0;
 }
 
