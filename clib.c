@@ -5,6 +5,7 @@
 #include <limits.h>
 #include <assert.h>
 #include <ctype.h>
+#include <time.h>
 
 #include "clib.h"
 
@@ -447,3 +448,127 @@ void MapRemove(Map *m, char *k) {
     }
 }
 
+time_t date_today() {
+    return time(NULL);
+}
+time_t date_from_cal(short year, short month, short day) {
+    time_t t;
+    struct tm tm;
+    memset(&tm, 0, sizeof(struct tm));
+
+    tm.tm_year = year - 1900;
+    tm.tm_mon = month-1;
+    tm.tm_mday = day;
+    t = mktime(&tm);
+    if (t == -1) {
+        fprintf(stderr, "date_from_cal(%d, %d, %d) mktime() error\n", year, month, day);
+        return 0;
+    }
+    return t;
+}
+time_t date_from_iso(char *isodate) {
+    time_t t;
+    struct tm tm;
+    memset(&tm, 0, sizeof(struct tm));
+
+    if (strptime(isodate, "%F", &tm) == NULL) {
+        fprintf(stderr, "date_from_iso('%s') strptime() error\n", isodate);
+        return 0;
+    }
+    t = mktime(&tm);
+    if (t < 0) {
+        fprintf(stderr, "date_assign_iso('%s') mktime() error\n", isodate);
+        return 0;
+    }
+    return t;
+}
+time_t date_from_iso_datetime(char *isodatetime) {
+    time_t t;
+    struct tm tm;
+    memset(&tm, 0, sizeof(struct tm));
+
+    if (strptime(isodatetime, "%FT%H:%M", &tm) == NULL) {
+        fprintf(stderr, "date_from_iso_datetime('%s') strptime() error\n", isodatetime);
+        return 0;
+    }
+    t = mktime(&tm);
+    if (t < 0) {
+        fprintf(stderr, "date_assign_iso_datetime('%s') mktime() error\n", isodatetime);
+        return 0;
+    }
+    return t;
+}
+time_t date_from_sdatetime(char *sdate, char *stime) {
+    char datebuf[ISO_DATE_LEN + HHMM_TIME_LEN + 2];
+
+    if (strlen(sdate) == 0) {
+        // none specified
+        if (strlen(stime) == 0)
+            return date_today();
+
+        // only time specified
+        char isodate[ISO_DATE_LEN+1];
+        date_to_iso(date_today(), isodate, sizeof(isodate));
+        snprintf(datebuf, sizeof(datebuf), "%.*sT%.*s", ISO_DATE_LEN, isodate, HHMM_TIME_LEN, stime);
+        return date_from_iso_datetime(datebuf);
+    }
+    // only date specified
+    if (strlen(stime) == 0)
+        return date_from_iso(sdate);
+
+    // date and time specified
+    snprintf(datebuf, sizeof(datebuf), "%.*sT%.*s", ISO_DATE_LEN, sdate, HHMM_TIME_LEN, stime);
+    return date_from_iso_datetime(datebuf);
+}
+void date_strftime(time_t dt, const char *fmt, char *buf, size_t buf_len) {
+    struct tm tm;
+    localtime_r(&dt, &tm);
+    strftime(buf, buf_len, fmt, &tm);
+}
+void date_to_iso(time_t dt, char *buf, size_t buf_len) {
+    struct tm tm;
+    localtime_r(&dt, &tm);
+    strftime(buf, buf_len, "%F", &tm);
+}
+void date_to_hhmm(time_t dt, char *buf, size_t buf_len) {
+    struct tm tm;
+    localtime_r(&dt, &tm);
+    strftime(buf, buf_len, "%H:%M", &tm);
+}
+void date_to_cal(time_t dt, short *retyear, short *retmonth, short *retday) {
+    struct tm tm;
+    localtime_r(&dt, &tm);
+    if (retyear)
+        *retyear = tm.tm_year + 1900;
+    if (retmonth)
+        *retmonth = tm.tm_mon+1;
+    if (retday)
+        *retday = tm.tm_mday;
+}
+time_t date_prev_month(time_t dt) {
+    short year, month, day;
+    date_to_cal(dt, &year, &month, &day);
+
+    if (year == 0)
+        return dt;
+
+    if (month == 1)
+        return date_from_cal(year-1, 12, day);
+    else
+        return date_from_cal(year, month-1, day);
+}
+time_t date_next_month(time_t dt) {
+    short year, month, day;
+    date_to_cal(dt, &year, &month, &day);
+
+    if (month == 12)
+        return date_from_cal(year+1, 1, day);
+    else
+        return date_from_cal(year, month+1, day);
+}
+time_t date_prev_day(time_t dt) {
+    return dt - 24*60*60;
+}
+time_t date_next_day(time_t dt) {
+    return dt + 24*60*60;
+}

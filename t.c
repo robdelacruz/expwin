@@ -38,12 +38,10 @@ typedef struct {
 } Expense;
 
 typedef struct {
-    Arena scratch;
     Array expenses;
 } MainWin;
 
 typedef struct {
-    Arena scratch;
     SYSTEMTIME timespan;
 } TimeSpanDlg;
 
@@ -208,17 +206,16 @@ int WINAPI WinMain(HINSTANCE hinst, HINSTANCE hprev, LPSTR cmd, int nCmdShow) {
 
 	RegisterClassExW(&wc);
 
-    Arena scratch = ArenaNew(1024*1024);
-    Arena expensesArena = ArenaNew(1024*1024);
+    DECLARE_ARENA(scratch, 2048);
+    DECLARE_ARENA(expensesArena, 1024*1024);
 
     String expfile = StringNew0(&scratch);
     getExpenseFilename(&expfile);
     printf("Expense filename: '%s'\n", CSTR(expfile));
 
     MainWin win;
-    win.scratch = scratch;
     win.expenses = ArrayNew(&expensesArena, 5000, sizeof(Expense));
-    readExpenses(win.scratch, &win.expenses);
+    readExpenses(scratch, &win.expenses);
 
     HWND hwnd = CreateWindow(L"MainClass", L"ExpWin",
                              WS_OVERLAPPEDWINDOW | WS_VISIBLE,
@@ -235,15 +232,14 @@ int WINAPI WinMain(HINSTANCE hinst, HINSTANCE hprev, LPSTR cmd, int nCmdShow) {
 }
 
 LRESULT CALLBACK MainProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
+    DECLARE_ARENA(scratch, 4096);
+
     if (msg == WM_CREATE)
         SetWindowUserData(hwnd, LPCREATEPARAMS(lp));
 
     MainWin *win = (MainWin *) GetWindowUserData(hwnd);
     if (win == NULL)
         return DefWindowProc(hwnd, msg, wp, lp);
-    Arena scratch = win->scratch;
-    assert(win != NULL);
-    assert(scratch.cap > 0);
 
     if (msg == WM_CREATE) {
         HINSTANCE hinst = ((CREATESTRUCT *) lp)->hInstance;
@@ -342,11 +338,14 @@ LRESULT CALLBACK MainProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     } else if (msg == WM_COMMAND) {
         if (LOWORD(wp) == ID_FILE_SELECTTIMESPAN) {
             TimeSpanDlg dlg = {0};
-            dlg.scratch = scratch;
             dlg.timespan.wYear = 2016;
             dlg.timespan.wMonth = 7;
             dlg.timespan.wDay = 31;
-            DialogBoxParam(GetModuleHandle(NULL), MAKEINTRESOURCE(IDD_SELECTTIMESPAN), hwnd, TimeSpanDlgProc, (LPARAM) &dlg);
+            int ret = DialogBoxParam(GetModuleHandle(NULL), MAKEINTRESOURCE(IDD_SELECTTIMESPAN), hwnd, TimeSpanDlgProc, (LPARAM) &dlg);
+            if (ret == IDOK) {
+                wchar_t *ws = WStringNew(&scratch, CSTR(StringFormat(&scratch, "Selected month %d", dlg.timespan.wMonth)));
+                MessageBox(hwnd, ws, L"Selection", MB_OK);
+            }
         }
         return 0;
     }
@@ -354,15 +353,14 @@ LRESULT CALLBACK MainProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
 }
 
 INT_PTR CALLBACK TimeSpanDlgProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
+    DECLARE_ARENA(scratch, 4096);
+
     if (msg == WM_INITDIALOG)
         SetWindowUserData(hwnd, lp);
 
     TimeSpanDlg *dlg = (TimeSpanDlg *) GetWindowUserData(hwnd);
     if (dlg == NULL)
         return FALSE;
-    Arena scratch = dlg->scratch;
-    assert(dlg != NULL);
-    assert(scratch.cap > 0);
 
     if (msg == WM_INITDIALOG) {
         HWND hspin = GetDlgItem(hwnd, IDC_YEARSPIN);
@@ -392,13 +390,19 @@ INT_PTR CALLBACK TimeSpanDlgProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
 
     if (msg == WM_COMMAND) {
         if (LOWORD(wp) == IDOK) {
-            String s = StringFormat(&scratch, "(allocated message)");
-            printf("TimeSpanDlgProc OK: '%s'\n", CSTR(s));
+            HWND hmonthcb = GetDlgItem(hwnd, IDC_MONTHCB);
+            int monthsel = SendMessage(hmonthcb, CB_GETCURSEL, 0, 0);
+            if (monthsel < 0 || monthsel >= 12)
+                monthsel = dlg->timespan.wMonth-1;
+            dlg->timespan.wMonth = monthsel+1;
+
             EndDialog(hwnd, IDOK);
             return TRUE;
+
         } else if (LOWORD(wp) == IDCANCEL) {
             EndDialog(hwnd, IDCANCEL);
             return TRUE;
+
         }
         return FALSE;
     }

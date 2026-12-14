@@ -2,6 +2,7 @@
 #define CLIB_H
 
 #include <stdio.h>
+#include <time.h>
 
 #define countof(v) (sizeof(v) / sizeof((v)[0]))
 #define memzero(p, v) (memset(p, 0, sizeof(v)))
@@ -68,6 +69,11 @@ u16 hash16(char *k, int size);
 
 void staticstr_copy(char *dest, int dest_size, char *src);
 
+#define DECLARE_ARENA(arenavar, size) \
+    static u8 arenavar##bytes[size]; \
+    Arena arenavar = {arenavar##bytes, 0, sizeof(arenavar##bytes)}
+
+#define ArenaNewFromBytes(bs) {bs, 0, sizeof(bs)}
 Arena ArenaNew(u32 cap);
 Arena ArenaNewAuto(u8 *bytes, u32 bytes_size);
 void ArenaFree(Arena *a);
@@ -111,5 +117,27 @@ void MapClear(Map *m);
 void MapSet(Map *m, char *k, void *v);
 void *MapGet(Map m, char *k);
 void MapRemove(Map *m, char *k);
+
+#ifdef _WINDOWS
+char* strptime(const char *buf, const char *fmt, struct tm *tm);
+#define localtime_r(t, tm) (localtime_s(tm, t) == 0 ? tm : NULL)
+#endif
+
+#define ISO_DATE_LEN 10
+#define HHMM_TIME_LEN 5
+
+time_t date_today();
+time_t date_from_cal(short year, short month, short day);
+time_t date_from_iso(char *isodate);
+time_t date_from_iso_datetime(char *isodatetime);
+time_t date_from_sdatetime(char *sdate, char *stime);
+void date_strftime(time_t dt, const char *fmt, char *buf, size_t buf_len);
+void date_to_iso(time_t dt, char *buf, size_t buf_len);
+void date_to_hhmm(time_t dt, char *buf, size_t buf_len);
+void date_to_cal(time_t dt, short *retyear, short *retmonth, short *retday);
+time_t date_prev_month(time_t dt);
+time_t date_next_month(time_t dt);
+time_t date_prev_day(time_t dt);
+time_t date_next_day(time_t dt);
 
 #endif
