@@ -338,13 +338,14 @@ LRESULT CALLBACK MainProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     } else if (msg == WM_COMMAND) {
         if (LOWORD(wp) == ID_FILE_SELECTTIMESPAN) {
             TimeSpanDlg dlg = {0};
-            dlg.timespan.wYear = 2016;
-            dlg.timespan.wMonth = 7;
-            dlg.timespan.wDay = 31;
+            short year, month, day;
+            date_to_cal(date_today(), &year, &month, &day);
+            dlg.timespan.wYear = year;
+            dlg.timespan.wMonth = month;
+            dlg.timespan.wDay = day;
             int ret = DialogBoxParam(GetModuleHandle(NULL), MAKEINTRESOURCE(IDD_SELECTTIMESPAN), hwnd, TimeSpanDlgProc, (LPARAM) &dlg);
             if (ret == IDOK) {
-                wchar_t *ws = WStringNew(&scratch, CSTR(StringFormat(&scratch, "Selected month %d", dlg.timespan.wMonth)));
-                MessageBox(hwnd, ws, L"Selection", MB_OK);
+                fprintf(stderr, "Selected month:%d year:%d\n", dlg.timespan.wMonth, dlg.timespan.wYear);
             }
         }
         return 0;
@@ -390,10 +391,22 @@ INT_PTR CALLBACK TimeSpanDlgProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
 
     if (msg == WM_COMMAND) {
         if (LOWORD(wp) == IDOK) {
+            HWND hyearedit = GetDlgItem(hwnd, IDC_YEAREDIT);
+            int yearlen = GetWindowTextLength(hyearedit) + 1;
+            wchar_t *wyear = ArenaAlloc(&scratch, yearlen * sizeof(wchar_t));
+            GetWindowText(hyearedit, wyear, yearlen);
+            int year = _wtoi(wyear);
+            if (year == 0) {
+                MessageBox(hwnd, WStringNew(&scratch, "Please enter a valid year"), L"Error", MB_ICONERROR);
+                return TRUE;
+            }
+
             HWND hmonthcb = GetDlgItem(hwnd, IDC_MONTHCB);
             int monthsel = SendMessage(hmonthcb, CB_GETCURSEL, 0, 0);
             if (monthsel < 0 || monthsel >= 12)
                 monthsel = dlg->timespan.wMonth-1;
+
+            dlg->timespan.wYear = year;
             dlg->timespan.wMonth = monthsel+1;
 
             EndDialog(hwnd, IDOK);
