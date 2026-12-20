@@ -9,9 +9,12 @@ all: t.exe
 t.res: t.rc
 	windres -o $@ -O coff $^
 
-t.exe: t.c t.res clib.c strptime.c
+t.exe: t.c t.res clib.c
+	gcc -o $@ $^ $(CFLAGS) $(LIBS)
+
+t2.exe: t2.c clib.c
 	gcc -o $@ $^ $(CFLAGS) $(LIBS)
 
 clean:
-	rm t.exe t.res
+	rm t.exe t.res t2.exe
 

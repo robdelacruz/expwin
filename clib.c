@@ -456,6 +456,13 @@ time_t date_from_cal(short year, short month, short day) {
     struct tm tm;
     memset(&tm, 0, sizeof(struct tm));
 
+    if (year < 1900)
+        year = 1900;
+    if (month < 1 || month > 12)
+        month = 1;
+    if (day < 1)
+        day = 1;
+
     tm.tm_year = year - 1900;
     tm.tm_mon = month-1;
     tm.tm_mday = day;
@@ -466,59 +473,52 @@ time_t date_from_cal(short year, short month, short day) {
     }
     return t;
 }
+time_t date_from_caltime(short year, short month, short day, short hour, short min, short sec) {
+    time_t t;
+    struct tm tm;
+    memset(&tm, 0, sizeof(struct tm));
+
+    if (year < 1900)
+        year = 1900;
+    if (month < 1 || month > 12)
+        month = 1;
+    if (day < 1)
+        day = 1;
+    if (hour < 0 || hour > 23)
+        hour = 0;
+    if (min < 0 || min > 59)
+        min = 0;
+    if (sec < 0 || sec > 59)
+        sec = 0;
+
+    tm.tm_year = year - 1900;
+    tm.tm_mon = month-1;
+    tm.tm_mday = day;
+    tm.tm_hour = hour;
+    tm.tm_min = min;
+    tm.tm_sec = sec;
+    t = mktime(&tm);
+    if (t == -1) {
+        fprintf(stderr, "date_from_caltime(%d, %d, %d, %d, %d, %d) mktime() error\n", year, month, day, hour, min, sec);
+        return 0;
+    }
+    return t;
+}
 time_t date_from_iso(char *isodate) {
-    time_t t;
-    struct tm tm;
-    memset(&tm, 0, sizeof(struct tm));
+    DECLARE_ARENA(scratch, 64);
+    String s = STRING(&scratch, isodate);
+    Array ss = StringSplit(&scratch, s, "-");
 
-    if (strptime(isodate, "%F", &tm) == NULL) {
-        fprintf(stderr, "date_from_iso('%s') strptime() error\n", isodate);
-        return 0;
-    }
-    t = mktime(&tm);
-    if (t < 0) {
-        fprintf(stderr, "date_assign_iso('%s') mktime() error\n", isodate);
-        return 0;
-    }
-    return t;
-}
-time_t date_from_iso_datetime(char *isodatetime) {
-    time_t t;
-    struct tm tm;
-    memset(&tm, 0, sizeof(struct tm));
+    String *ssitems = (String *) ss.items;
+    int year=0, month=0, day=0;
+    if (ss.len >= 1)
+        year = atoi(CSTR(ssitems[0]));
+    if (ss.len >= 2)
+        month = atoi(CSTR(ssitems[1]));
+    if (ss.len >= 3)
+        day = atoi(CSTR(ssitems[2]));
 
-    if (strptime(isodatetime, "%FT%H:%M", &tm) == NULL) {
-        fprintf(stderr, "date_from_iso_datetime('%s') strptime() error\n", isodatetime);
-        return 0;
-    }
-    t = mktime(&tm);
-    if (t < 0) {
-        fprintf(stderr, "date_assign_iso_datetime('%s') mktime() error\n", isodatetime);
-        return 0;
-    }
-    return t;
-}
-time_t date_from_sdatetime(char *sdate, char *stime) {
-    char datebuf[ISO_DATE_LEN + HHMM_TIME_LEN + 2];
-
-    if (strlen(sdate) == 0) {
-        // none specified
-        if (strlen(stime) == 0)
-            return date_today();
-
-        // only time specified
-        char isodate[ISO_DATE_LEN+1];
-        date_to_iso(date_today(), isodate, sizeof(isodate));
-        snprintf(datebuf, sizeof(datebuf), "%.*sT%.*s", ISO_DATE_LEN, isodate, HHMM_TIME_LEN, stime);
-        return date_from_iso_datetime(datebuf);
-    }
-    // only date specified
-    if (strlen(stime) == 0)
-        return date_from_iso(sdate);
-
-    // date and time specified
-    snprintf(datebuf, sizeof(datebuf), "%.*sT%.*s", ISO_DATE_LEN, sdate, HHMM_TIME_LEN, stime);
-    return date_from_iso_datetime(datebuf);
+    return date_from_cal(year, month, day);
 }
 void date_strftime(time_t dt, const char *fmt, char *buf, size_t buf_len) {
     struct tm tm;

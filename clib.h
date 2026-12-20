@@ -7,7 +7,7 @@
 #define countof(v) (sizeof(v) / sizeof((v)[0]))
 #define memzero(p, v) (memset(p, 0, sizeof(v)))
 #define CAST(v, type) ((type) (v))
-#define STRING(p) ((String) {p, strlen(p)})
+#define STRING(arenap, p) ((String) {arenap, p, strlen(p)})
 #define CSTR(str) ((str).bs? (str).bs : "")
 #define CSTRP(strp) (strp->bs? strp->bs : "")
 #define CSTR_EQUALS(s1, s2) (strcmp(s1, s2) == 0)
@@ -125,12 +125,12 @@ char* strptime(const char *buf, const char *fmt, struct tm *tm);
 
 #define ISO_DATE_LEN 10
 #define HHMM_TIME_LEN 5
+#define HHMMSS_TIME_LEN 8
 
 time_t date_today();
 time_t date_from_cal(short year, short month, short day);
+time_t date_from_caltime(short year, short month, short day, short hour, short min, short sec);
 time_t date_from_iso(char *isodate);
-time_t date_from_iso_datetime(char *isodatetime);
-time_t date_from_sdatetime(char *sdate, char *stime);
 void date_strftime(time_t dt, const char *fmt, char *buf, size_t buf_len);
 void date_to_iso(time_t dt, char *buf, size_t buf_len);
 void date_to_hhmm(time_t dt, char *buf, size_t buf_len);
