@@ -19,4 +19,6 @@
 #define IDC_MONTHCB             1005
 #define IDC_YEARSPIN            1006
 
+#define WM_USER_REFRESH         (WM_USER+1)
+
 #endif

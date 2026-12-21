@@ -350,6 +350,11 @@ void ArrayClear(Array *a) {
     memset(a->items, 0, a->itemsize*a->len);
     a->len = 0;
 }
+void ArrayClearResetArena(Array *a) {
+    ArenaReset(a->arena);
+    a->items = ArenaAlloc(a->arena, a->itemsize * a->cap);
+    ArrayClear(a);
+}
 
 static void *array_item_ptr(Array *a, int index) {
     return a->items + index*a->itemsize;

@@ -107,6 +107,7 @@ void BufferShift(Buffer *buf, int n);
 
 Array ArrayNew(Arena *arena, u16 cap, int itemsize);
 void ArrayClear(Array *a);
+void ArrayClearResetArena(Array *a);
 void ArrayAppend(Array *a, void *item);
 void ArrayRemove(Array *a, int index);
 void ArrayReplace(Array *a, int index, void *item);
