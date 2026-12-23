@@ -47,12 +47,14 @@ typedef struct {
 
 typedef struct {
     short rangetype;
-    Date startdt;
-    Date enddt;
+    Date date1;
+    Date date2;
 } TimeSpan;
 
-Array EXPENSES = {0};
-TimeSpan TS = {0};
+typedef struct {
+    Array expenses;
+    TimeSpan ts;
+} Data;
 
 void printLastError() {
     LPWSTR buf;
@@ -170,11 +172,11 @@ void readExpenses(Arena scratch, Array *expenses, TimeSpan ts) {
 
     time_t startdt, enddt;
     if (ts.rangetype == RANGE_MONTH) {
-        startdt = date_from_cal(ts.startdt.year, ts.startdt.month, 1);
+        startdt = date_from_cal(ts.date1.year, ts.date1.month, 1);
         enddt = date_next_month(startdt);
     } else if (ts.rangetype == RANGE_YEAR) {
-        startdt = date_from_cal(ts.startdt.year, 1, 1);
-        enddt = date_from_cal(ts.startdt.year+1, 1, 1);
+        startdt = date_from_cal(ts.date1.year, 1, 1);
+        enddt = date_from_cal(ts.date1.year+1, 1, 1);
     }
 
     ArrayClearResetArena(expenses);
@@ -217,7 +219,9 @@ void readExpenses(Arena scratch, Array *expenses, TimeSpan ts) {
 int WINAPI WinMain(HINSTANCE hinst, HINSTANCE hprev, LPSTR cmd, int nCmdShow) {
     INITCOMMONCONTROLSEX icex = {0};
     icex.dwSize = sizeof(INITCOMMONCONTROLSEX);
-    icex.dwICC = ICC_LISTVIEW_CLASSES;
+//    icex.dwICC = ICC_LISTVIEW_CLASSES;
+    icex.dwICC = ICC_LISTVIEW_CLASSES | ICC_STANDARD_CLASSES | ICC_WIN95_CLASSES;
+//    icex.dwICC = 0;
     if (!InitCommonControlsEx(&icex)) return 1;
 
     WNDCLASSEX wc = {0};
@@ -241,12 +245,15 @@ int WINAPI WinMain(HINSTANCE hinst, HINSTANCE hprev, LPSTR cmd, int nCmdShow) {
     getExpenseFilename(&expfile);
     printf("Expense filename: '%s'\n", CSTR(expfile));
 
-    EXPENSES = ArrayNew(&expensesArena, 5000, sizeof(Expense));
+    Data data = {0};
+    data.expenses = ArrayNew(&expensesArena, 5000, sizeof(Expense));
+    data.ts.rangetype = RANGE_MONTH;
+    date_to_cal(date_today(), &data.ts.date1.year, &data.ts.date1.month, &data.ts.date1.day);
 
     HWND hwnd = CreateWindow(L"MainClass", L"ExpWin",
                              WS_OVERLAPPEDWINDOW | WS_VISIBLE,
                              0,0, 400,400,
-                             NULL, NULL, hinst, NULL);
+                             NULL, NULL, hinst, &data);
 
     MSG msg;
 	while (GetMessage(&msg, NULL, 0, 0)) {
@@ -260,18 +267,29 @@ int WINAPI WinMain(HINSTANCE hinst, HINSTANCE hprev, LPSTR cmd, int nCmdShow) {
 LRESULT CALLBACK MainProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     DECLARE_ARENA(scratch, 4096);
 
-//    if (msg == WM_CREATE)
-//        SetWindowUserData(hwnd, LPCREATEPARAMS(lp));
-//    MainWin *win = (MainWin *) GetWindowUserData(hwnd);
-//    if (win == NULL)
-//        return DefWindowProc(hwnd, msg, wp, lp);
+    if (msg == WM_CREATE)
+        SetWindowUserData(hwnd, LPCREATEPARAMS(lp));
+    Data *data = (Data *) GetWindowUserData(hwnd);
+    if (data == NULL)
+        return DefWindowProc(hwnd, msg, wp, lp);
 
     if (msg == WM_CREATE) {
         HINSTANCE hinst = ((CREATESTRUCT *) lp)->hInstance;
+        HWND hsearch = CreateWindow(L"Edit", NULL,
+                                    WS_BORDER | WS_CHILD | WS_VISIBLE,
+                                    0,0,0,0,
+                                    hwnd, (HMENU) IDC_EXPENSES_SEARCH, hinst, NULL);
+//        SendMessage(hsearch, EM_SETCUEBANNER, FALSE, (LPARAM) L"Search Expenses");
+
+        CreateWindow(L"Static", L"Search Expenses:",
+                     WS_CHILD | WS_VISIBLE,
+                     0,0,0,0,
+                     hwnd, (HMENU) IDC_EXPENSES_SEARCHLABEL, NULL, NULL);
+
         HWND hlv = CreateWindow(WC_LISTVIEW, L"",
-                           WS_BORDER | WS_CHILD | WS_VISIBLE | LVS_REPORT | LVS_SINGLESEL | LVS_SHOWSELALWAYS,
-                           0,0,0,0,
-                           hwnd, (HMENU) IDC_EXPENSES_VIEW, hinst, NULL);
+                                WS_BORDER | WS_CHILD | WS_VISIBLE | LVS_REPORT | LVS_SINGLESEL | LVS_SHOWSELALWAYS,
+                                0,0,0,0,
+                                hwnd, (HMENU) IDC_EXPENSES_VIEW, hinst, NULL);
         DWORD fstyle = LVS_EX_FULLROWSELECT | LVS_EX_DOUBLEBUFFER;
         SendMessage(hlv, LVM_SETEXTENDEDLISTVIEWSTYLE, fstyle, fstyle);
 
@@ -302,21 +320,45 @@ LRESULT CALLBACK MainProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         col.fmt = LVCFMT_LEFT;
         SendMessage(hlv, LVM_INSERTCOLUMN, 3, (LPARAM) &col);
 
-        TS.rangetype = RANGE_MONTH;
-        date_to_cal(date_today(), &TS.startdt.year, &TS.startdt.month, &TS.startdt.day);
-        TS.startdt.year = 2025;
-        TS.startdt.month = 12;
-
         SendMessage(hwnd, WM_USER_REFRESH, 0, 0);
+
+        RegisterHotKey(hwnd, 1, MOD_CONTROL, 0x54);
         return 0;
+
+    } else if (msg == WM_SIZE) {
+        RECT rc;
+        GetClientRect(hwnd, &rc);
+
+        int x = 0, y = 0;
+        int colwidth = rc.right/2;
+        int colheight = rc.bottom;
+        int xmargin = 5;
+        int ymargin = 5;
+
+        // Search
+        HWND hsearchlabel = GetDlgItem(hwnd, IDC_EXPENSES_SEARCHLABEL);
+        MoveWindow(hsearchlabel, x,y, 150,20, TRUE);
+        x += 150;
+
+        HWND hsearch = GetDlgItem(hwnd, IDC_EXPENSES_SEARCH);
+        MoveWindow(hsearch, x,y, rc.right,20, TRUE);
+        y += 20;
+        x = 0;
+
+        // Listview
+        HWND hlv = GetDlgItem(hwnd, IDC_EXPENSES_VIEW);
+        MoveWindow(hlv, x,y, rc.right,rc.bottom, TRUE);
+        SendMessage(hlv, LVM_SETCOLUMNWIDTH, 0, LVSCW_AUTOSIZE);
+        SendMessage(hlv, LVM_SETCOLUMNWIDTH, 2, LVSCW_AUTOSIZE);
+        SendMessage(hlv, LVM_SETCOLUMNWIDTH, 3, LVSCW_AUTOSIZE_USEHEADER);
 
     } else if (msg == WM_USER_REFRESH) {
         HWND hlv = GetDlgItem(hwnd, IDC_EXPENSES_VIEW);
         SendMessage(hlv, LVM_DELETEALLITEMS, 0, 0);
 
-        readExpenses(scratch, &EXPENSES, TS);
-        Expense *expenses = (Expense *) EXPENSES.items;
-        for (int i=0; i < EXPENSES.len; i++) {
+        readExpenses(scratch, &data->expenses, data->ts);
+        Expense *expenses = (Expense *) data->expenses.items;
+        for (int i=0; i < data->expenses.len; i++) {
             Arena scratch2 = scratch;
             Expense exp = expenses[i];
 
@@ -347,38 +389,36 @@ LRESULT CALLBACK MainProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         }
         return 0;
 
-    } else if (msg == WM_SIZE) {
-        RECT rc;
-        GetClientRect(hwnd, &rc);
-
-        int x = 0, y = 0;
-        int colwidth = rc.right/2;
-        int colheight = rc.bottom;
-        int xmargin = 5;
-        int ymargin = 5;
-
-        // Listview
-        HWND hlv = GetDlgItem(hwnd, IDC_EXPENSES_VIEW);
-        MoveWindow(hlv, x,y, rc.right,rc.bottom, TRUE);
-        SendMessage(hlv, LVM_SETCOLUMNWIDTH, 0, LVSCW_AUTOSIZE);
-        SendMessage(hlv, LVM_SETCOLUMNWIDTH, 2, LVSCW_AUTOSIZE);
-        SendMessage(hlv, LVM_SETCOLUMNWIDTH, 3, LVSCW_AUTOSIZE_USEHEADER);
     } else if (msg == WM_PAINT) {
         PAINTSTRUCT ps;
 		HDC hdc = BeginPaint(hwnd, &ps);
 		EndPaint(hwnd, &ps);
 		return 0;
+
     } else if (msg == WM_DESTROY) {
 		PostQuitMessage(0);
 		return 0;
+
     } else if (msg == WM_COMMAND) {
-        if (LOWORD(wp) == ID_FILE_SELECTTIMESPAN) {
-            int ret = DialogBoxParam(GetModuleHandle(NULL), MAKEINTRESOURCE(IDD_SELECTTIMESPAN), hwnd, TimeSpanDlgProc, (LPARAM)NULL);
+        if (LOWORD(wp) == ID_FILE_EXIT) {
+            PostQuitMessage(0);
+        } else if (LOWORD(wp) == ID_VIEW_SELECTTIMESPAN) {
+            int ret = DialogBoxParam(GetModuleHandle(NULL), MAKEINTRESOURCE(IDD_SELECTTIMESPAN), hwnd, TimeSpanDlgProc, (LPARAM) &data->ts);
             if (ret == IDOK) {
                 SendMessage(hwnd, WM_USER_REFRESH, 0, 0);
             }
         }
         return 0;
+
+    } else if (msg == WM_HOTKEY) {
+        if (LOWORD(lp) == MOD_CONTROL && HIWORD(lp) == 0x54) {
+            int ret = DialogBoxParam(GetModuleHandle(NULL), MAKEINTRESOURCE(IDD_SELECTTIMESPAN), hwnd, TimeSpanDlgProc, (LPARAM) &data->ts);
+            if (ret == IDOK) {
+                SendMessage(hwnd, WM_USER_REFRESH, 0, 0);
+            }
+        }
+        return 0;
+
     }
 	return DefWindowProc(hwnd, msg, wp, lp);
 }
@@ -386,12 +426,18 @@ LRESULT CALLBACK MainProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
 INT_PTR CALLBACK TimeSpanDlgProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     DECLARE_ARENA(scratch, 4096);
 
+    if (msg == WM_INITDIALOG)
+        SetWindowUserData(hwnd, lp);
+    TimeSpan *ts = (TimeSpan *) GetWindowUserData(hwnd);
+    if (ts == NULL)
+        return FALSE;
+
     if (msg == WM_INITDIALOG) {
         HWND hspin = GetDlgItem(hwnd, IDC_YEARSPIN);
         SendMessage(hspin, UDM_SETRANGE, 0, (LPARAM) ((1900 << 16) + 2050)); // 1900 - 2050 spin range
 
         HWND hyearedit = GetDlgItem(hwnd, IDC_YEAREDIT);
-        String syear = StringFormat(&scratch, "%d", TS.startdt.year);
+        String syear = StringFormat(&scratch, "%d", ts->date1.year);
         SendMessage(hyearedit, WM_SETTEXT, 0, (LPARAM) WStringNew(&scratch, CSTR(syear)));
 
         HWND hmonthcb = GetDlgItem(hwnd, IDC_MONTHCB);
@@ -407,15 +453,15 @@ INT_PTR CALLBACK TimeSpanDlgProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         SendMessage(hmonthcb, CB_ADDSTRING, 0, (LPARAM) L"October");
         SendMessage(hmonthcb, CB_ADDSTRING, 0, (LPARAM) L"November");
         SendMessage(hmonthcb, CB_ADDSTRING, 0, (LPARAM) L"December");
-        SendMessage(hmonthcb, CB_SETCURSEL, TS.startdt.month-1, 0);
+        SendMessage(hmonthcb, CB_SETCURSEL, ts->date1.month-1, 0);
 
-        if (TS.rangetype == RANGE_MONTH) {
+        if (ts->rangetype == RANGE_MONTH) {
             HWND hrb = GetDlgItem(hwnd, IDC_TIMESPAN_MONTH);
             SendMessage(hrb, BM_SETCHECK, BST_CHECKED, 0);
             EnableWindow(hmonthcb, TRUE);
             EnableWindow(hyearedit, TRUE);
 
-        } else if (TS.rangetype == RANGE_YEAR) {
+        } else if (ts->rangetype == RANGE_YEAR) {
             HWND hrb = GetDlgItem(hwnd, IDC_TIMESPAN_YEAR);
             SendMessage(hrb, BM_SETCHECK, BST_CHECKED, 0);
             EnableWindow(hmonthcb, FALSE);
@@ -451,11 +497,11 @@ INT_PTR CALLBACK TimeSpanDlgProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
 
         } else if (LOWORD(wp) == IDOK) {
             if (IsDlgButtonChecked(hwnd, IDC_TIMESPAN_MONTH) == BST_CHECKED)
-                TS.rangetype = RANGE_MONTH;
+                ts->rangetype = RANGE_MONTH;
             else if (IsDlgButtonChecked(hwnd, IDC_TIMESPAN_YEAR) == BST_CHECKED)
-                TS.rangetype = RANGE_YEAR;
+                ts->rangetype = RANGE_YEAR;
             else if (IsDlgButtonChecked(hwnd, IDC_TIMESPAN_RANGE) == BST_CHECKED)
-                TS.rangetype = RANGE_CUSTOM;
+                ts->rangetype = RANGE_CUSTOM;
 
             HWND hyearedit = GetDlgItem(hwnd, IDC_YEAREDIT);
             int yearlen = GetWindowTextLength(hyearedit) + 1;
@@ -470,10 +516,10 @@ INT_PTR CALLBACK TimeSpanDlgProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             HWND hmonthcb = GetDlgItem(hwnd, IDC_MONTHCB);
             int monthsel = SendMessage(hmonthcb, CB_GETCURSEL, 0, 0);
             if (monthsel < 0 || monthsel >= 12)
-                monthsel = TS.startdt.month-1;
+                monthsel = ts->date1.month-1;
 
-            TS.startdt.year = year;
-            TS.startdt.month = monthsel+1;
+            ts->date1.year = year;
+            ts->date1.month = monthsel+1;
 
             EndDialog(hwnd, IDOK);
             return TRUE;

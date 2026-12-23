@@ -6,8 +6,11 @@ IDR_MAIN_MENU MENU
 BEGIN
     POPUP "&File"
     BEGIN
-        MENUITEM "Select &Time Span...", ID_FILE_SELECTTIMESPAN
         MENUITEM "E&xit", ID_FILE_EXIT
+    END
+    POPUP "&View"
+    BEGIN
+        MENUITEM "Select &Time Span...", ID_VIEW_SELECTTIMESPAN
     END
     POPUP "&Help"
     BEGIN
@@ -75,4 +78,6 @@ BEGIN
     GROUPBOX        "Date Selection",IDC_STATIC,78,12,114,48
 END
 
+/* 1 24 "app.manifest" */
+CREATEPROCESS_MANIFEST_RESOURCE_ID RT_MANIFEST "app.manifest"
 
