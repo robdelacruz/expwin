@@ -275,16 +275,16 @@ LRESULT CALLBACK MainProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
 
     if (msg == WM_CREATE) {
         HINSTANCE hinst = ((CREATESTRUCT *) lp)->hInstance;
-        HWND hsearch = CreateWindow(L"Edit", NULL,
-                                    WS_BORDER | WS_CHILD | WS_VISIBLE,
+
+        HWND hsearch = CreateWindow(L"EDIT", NULL,
+                                    //WS_BORDER | WS_CHILD | WS_VISIBLE,
+                                    WS_CHILD | WS_VISIBLE,
                                     0,0,0,0,
                                     hwnd, (HMENU) IDC_EXPENSES_SEARCH, hinst, NULL);
-//        SendMessage(hsearch, EM_SETCUEBANNER, FALSE, (LPARAM) L"Search Expenses");
 
-        CreateWindow(L"Static", L"Search Expenses:",
-                     WS_CHILD | WS_VISIBLE,
-                     0,0,0,0,
-                     hwnd, (HMENU) IDC_EXPENSES_SEARCHLABEL, NULL, NULL);
+        HWND hclear = CreateWindow(L"BUTTON", L"Clear", WS_CHILD | WS_VISIBLE,
+                                   0,0,0,0, 
+                                   hwnd, (HMENU) IDC_EXPENSES_SEARCHCLEAR, hinst, NULL);
 
         HWND hlv = CreateWindow(WC_LISTVIEW, L"",
                                 WS_BORDER | WS_CHILD | WS_VISIBLE | LVS_REPORT | LVS_SINGLESEL | LVS_SHOWSELALWAYS,
@@ -336,21 +336,23 @@ LRESULT CALLBACK MainProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         int ymargin = 5;
 
         // Search
-        HWND hsearchlabel = GetDlgItem(hwnd, IDC_EXPENSES_SEARCHLABEL);
-        MoveWindow(hsearchlabel, x,y, 150,20, TRUE);
-        x += 150;
+        HWND h = GetDlgItem(hwnd, IDC_EXPENSES_SEARCHCLEAR);
+        SIZE btnsize = {0};
+        SendMessage(h, BCM_GETIDEALSIZE, 0, (LPARAM) &btnsize);
+        btnsize.cx += 4;
+        int searchedit_cx = rc.right-btnsize.cx;
+        MoveWindow(h, searchedit_cx, y, btnsize.cx, btnsize.cy, TRUE);
 
-        HWND hsearch = GetDlgItem(hwnd, IDC_EXPENSES_SEARCH);
-        MoveWindow(hsearch, x,y, rc.right,20, TRUE);
-        y += 20;
-        x = 0;
+        h = GetDlgItem(hwnd, IDC_EXPENSES_SEARCH);
+        MoveWindow(h, x,y, searchedit_cx, btnsize.cy, TRUE);
+        y += btnsize.cy;
 
         // Listview
-        HWND hlv = GetDlgItem(hwnd, IDC_EXPENSES_VIEW);
-        MoveWindow(hlv, x,y, rc.right,rc.bottom, TRUE);
-        SendMessage(hlv, LVM_SETCOLUMNWIDTH, 0, LVSCW_AUTOSIZE);
-        SendMessage(hlv, LVM_SETCOLUMNWIDTH, 2, LVSCW_AUTOSIZE);
-        SendMessage(hlv, LVM_SETCOLUMNWIDTH, 3, LVSCW_AUTOSIZE_USEHEADER);
+        h = GetDlgItem(hwnd, IDC_EXPENSES_VIEW);
+        MoveWindow(h, x,y, rc.right,rc.bottom, TRUE);
+        SendMessage(h, LVM_SETCOLUMNWIDTH, 0, LVSCW_AUTOSIZE);
+        SendMessage(h, LVM_SETCOLUMNWIDTH, 2, LVSCW_AUTOSIZE);
+        SendMessage(h, LVM_SETCOLUMNWIDTH, 3, LVSCW_AUTOSIZE_USEHEADER);
 
     } else if (msg == WM_USER_REFRESH) {
         HWND hlv = GetDlgItem(hwnd, IDC_EXPENSES_VIEW);
