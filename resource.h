@@ -1,25 +1,32 @@
 #ifndef RESOURCE_H
 #define RESOURCE_H
 
-#define IDC_STATIC             -1
+#define IDC_STATIC                  -1
 
-#define IDR_MAIN_MENU          100
-#define ID_FILE_EXIT           101
-#define ID_HELP_ABOUT          102
-#define ID_VIEW_SELECTTIMESPAN 103
+#define IDR_MAIN_MENU               100
+#define ID_FILE_EXIT                101
+#define ID_HELP_ABOUT               102
 
-#define IDC_EXPENSES_VIEW      201
-#define IDC_EXPENSES_SEARCH    202
-#define IDC_EXPENSES_SEARCHCLEAR 203
+#define IDC_EXPENSES_VIEW           201
+#define IDC_EXPENSES_SEARCH_EDIT    202
+#define IDC_EXPENSES_SEARCH_CLEAR   203
 
-#define IDD_SELECTTIMESPAN     1000
-#define IDC_TIMESPAN_MONTH     1001
-#define IDC_TIMESPAN_YEAR      1002
-#define IDC_TIMESPAN_RANGE     1003
-#define IDC_YEAREDIT           1004
-#define IDC_MONTHCB            1005
-#define IDC_YEARSPIN           1006
+#define IDR_ACCEL1                  300
+#define ID_SELECT_TIMESPAN          301
+#define ID_SELECT_SEARCH            302
 
-#define WM_USER_REFRESH        (WM_USER+1)
+#define IDD_SELECTTIMESPAN          1000
+#define IDC_TIMESPAN_MONTH          1001
+#define IDC_TIMESPAN_YEAR           1002
+#define IDC_TIMESPAN_RANGE          1003
+#define IDC_YEAREDIT                1004
+#define IDC_YEARSPIN                1005
+#define IDC_MONTHCB                 1006
+#define IDC_YEARLABEL               1007
+#define IDC_MONTHLABEL              1008
+
+#define IDT_SEARCH                  2001
+
+#define WM_USER_REFRESH             (WM_USER+1)
 
 #endif
