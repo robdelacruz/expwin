@@ -94,6 +94,7 @@ void StringAssign(String *str, char *s);
 void StringAssignFromBytes(String *str, char *bs, int bslen);
 void StringAssignFormat(String *str, const char *fmt, ...);
 int StringSearch(String str, int startpos, char *searchstr);
+int StringSearchIgnoreCase(String str, int startpos, char *searchstr);
 int StringEquals(String str, char *s);
 Array StringSplit(Arena *arena, String str, char *sep);
 void StringTrim(String str);

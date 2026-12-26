@@ -69,8 +69,8 @@ void printLastError() {
     LocalFree(buf);
 }
 
-// Convert UTF-8 str to widechar string 
-wchar_t *WStringNew(Arena *arena, char *src) {
+// Convert UTF-8 str to wchar str 
+wchar_t *WStringFromUTF8(Arena *arena, char *src) {
     // Allocate space for wstr
     int wstr_len = MultiByteToWideChar(CP_UTF8, 0, src, -1, NULL, 0);
     assert(wstr_len > 0);
@@ -79,6 +79,21 @@ wchar_t *WStringNew(Arena *arena, char *src) {
     // Convert src to wstr
     MultiByteToWideChar(CP_UTF8, 0, src, -1, wstr, wstr_len);
     return wstr;
+}
+
+// Convert wchar str to UTF-8 str
+char *UTF8StrFromWString(Arena *arena, wchar_t *wstr) {
+    int slen = WideCharToMultiByte(CP_UTF8, WC_NO_BEST_FIT_CHARS | WC_COMPOSITECHECK | WC_DEFAULTCHAR,
+                                   wstr, -1, NULL, 0, NULL, NULL);
+    assert(slen != ERROR_INVALID_PARAMETER);
+    assert(slen != ERROR_INVALID_FLAGS);
+    assert(slen != ERROR_NO_UNICODE_TRANSLATION);
+    char *buf = ArenaAlloc(arena, slen);
+
+    int z = WideCharToMultiByte(CP_UTF8, WC_NO_BEST_FIT_CHARS | WC_COMPOSITECHECK | WC_DEFAULTCHAR,
+                                wstr, -1, buf, slen, NULL, NULL);
+    assert(z == slen);
+    return buf;
 }
 
 void getExpenseFilename(String *retFilename) {
@@ -219,8 +234,8 @@ void readExpenses(Arena scratch, Array *expenses, TimeSpan ts) {
 int WINAPI WinMain(HINSTANCE hinst, HINSTANCE hprev, LPSTR cmd, int nCmdShow) {
     INITCOMMONCONTROLSEX icex = {0};
     icex.dwSize = sizeof(INITCOMMONCONTROLSEX);
-//    icex.dwICC = ICC_LISTVIEW_CLASSES;
-    icex.dwICC = ICC_LISTVIEW_CLASSES | ICC_STANDARD_CLASSES | ICC_WIN95_CLASSES;
+    icex.dwICC = ICC_LISTVIEW_CLASSES;
+//    icex.dwICC = ICC_LISTVIEW_CLASSES | ICC_STANDARD_CLASSES | ICC_WIN95_CLASSES;
 //    icex.dwICC = 0;
     if (!InitCommonControlsEx(&icex)) return 1;
 
@@ -276,22 +291,24 @@ LRESULT CALLBACK MainProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     if (msg == WM_CREATE) {
         HINSTANCE hinst = ((CREATESTRUCT *) lp)->hInstance;
 
-        HWND hsearch = CreateWindow(L"EDIT", NULL,
-                                    //WS_BORDER | WS_CHILD | WS_VISIBLE,
-                                    WS_CHILD | WS_VISIBLE,
+        HWND h = CreateWindow(L"EDIT", NULL,
+                                    WS_BORDER | WS_CHILD | WS_VISIBLE,
+                                    //WS_CHILD | WS_VISIBLE,
                                     0,0,0,0,
                                     hwnd, (HMENU) IDC_EXPENSES_SEARCH, hinst, NULL);
+        SetFocus(h);
 
-        HWND hclear = CreateWindow(L"BUTTON", L"Clear", WS_CHILD | WS_VISIBLE,
+        CreateWindow(L"BUTTON", L"Clear", WS_CHILD | WS_VISIBLE,
                                    0,0,0,0, 
                                    hwnd, (HMENU) IDC_EXPENSES_SEARCHCLEAR, hinst, NULL);
 
-        HWND hlv = CreateWindow(WC_LISTVIEW, L"",
+        h = CreateWindow(WC_LISTVIEW, L"",
                                 WS_BORDER | WS_CHILD | WS_VISIBLE | LVS_REPORT | LVS_SINGLESEL | LVS_SHOWSELALWAYS,
+                                //WS_CHILD | WS_VISIBLE | LVS_REPORT | LVS_SINGLESEL | LVS_SHOWSELALWAYS,
                                 0,0,0,0,
                                 hwnd, (HMENU) IDC_EXPENSES_VIEW, hinst, NULL);
         DWORD fstyle = LVS_EX_FULLROWSELECT | LVS_EX_DOUBLEBUFFER;
-        SendMessage(hlv, LVM_SETEXTENDEDLISTVIEWSTYLE, fstyle, fstyle);
+        SendMessage(h, LVM_SETEXTENDEDLISTVIEWSTYLE, fstyle, fstyle);
 
         LVCOLUMN col = {0};
         col.mask = LVCF_TEXT | LVCF_WIDTH | LVCF_SUBITEM | LVCF_FMT;
@@ -300,69 +317,102 @@ LRESULT CALLBACK MainProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         col.pszText = L"Date";
         col.cx = 100;
         col.fmt = LVCFMT_LEFT;
-        SendMessage(hlv, LVM_INSERTCOLUMN, 0, (LPARAM) &col);
+        SendMessage(h, LVM_INSERTCOLUMN, 0, (LPARAM) &col);
 
         col.iSubItem = 1;
         col.pszText = L"Description";
         col.cx = 150;
         col.fmt = LVCFMT_LEFT;
-        SendMessage(hlv, LVM_INSERTCOLUMN, 1, (LPARAM) &col);
+        SendMessage(h, LVM_INSERTCOLUMN, 1, (LPARAM) &col);
 
         col.iSubItem = 2;
         col.pszText = L"Amount";
         col.cx = 100;
         col.fmt = LVCFMT_RIGHT;
-        SendMessage(hlv, LVM_INSERTCOLUMN, 2, (LPARAM) &col);
+        SendMessage(h, LVM_INSERTCOLUMN, 2, (LPARAM) &col);
 
         col.iSubItem = 3;
         col.pszText = L"Category";
         col.cx = 150;
         col.fmt = LVCFMT_LEFT;
-        SendMessage(hlv, LVM_INSERTCOLUMN, 3, (LPARAM) &col);
+        SendMessage(h, LVM_INSERTCOLUMN, 3, (LPARAM) &col);
 
         SendMessage(hwnd, WM_USER_REFRESH, 0, 0);
 
-        RegisterHotKey(hwnd, 1, MOD_CONTROL, 0x54);
+        RegisterHotKey(hwnd, 2, MOD_CONTROL, 0x4B); // CTRL-K
+        RegisterHotKey(hwnd, 1, MOD_CONTROL, 0x54); // CTRL-T
         return 0;
 
     } else if (msg == WM_SIZE) {
-        RECT rc;
-        GetClientRect(hwnd, &rc);
+        RECT winrc;
+        GetClientRect(hwnd, &winrc);
 
         int x = 0, y = 0;
-        int colwidth = rc.right/2;
-        int colheight = rc.bottom;
         int xmargin = 5;
         int ymargin = 5;
+        int xgap = 5;
+        int ygap = 5;
 
-        // Search
+        RECT contentrc = winrc;
+        contentrc.left = xmargin;
+        contentrc.top = ymargin;
+        contentrc.right -= xmargin*2;
+        contentrc.bottom -= ymargin*2;
+        int contentwidth = contentrc.right - contentrc.left;
+        int contentheight = contentrc.bottom - contentrc.top;
+
+        x = contentrc.left;
+        y = contentrc.top;
+
+        // Get Clear button size
         HWND h = GetDlgItem(hwnd, IDC_EXPENSES_SEARCHCLEAR);
-        SIZE btnsize = {0};
-        SendMessage(h, BCM_GETIDEALSIZE, 0, (LPARAM) &btnsize);
-        btnsize.cx += 4;
-        int searchedit_cx = rc.right-btnsize.cx;
-        MoveWindow(h, searchedit_cx, y, btnsize.cx, btnsize.cy, TRUE);
+        SIZE clearbtnSize = {0};
+        SendMessage(h, BCM_GETIDEALSIZE, 0, (LPARAM) &clearbtnSize);
+        clearbtnSize.cx += 4;
 
+        // Search edit
         h = GetDlgItem(hwnd, IDC_EXPENSES_SEARCH);
-        MoveWindow(h, x,y, searchedit_cx, btnsize.cy, TRUE);
-        y += btnsize.cy;
+        SIZE searcheditSize = {contentwidth-clearbtnSize.cx, clearbtnSize.cy};
+        MoveWindow(h, x,y, searcheditSize.cx, searcheditSize.cy, TRUE);
+        x += searcheditSize.cx;
+
+        // Clear button
+        h = GetDlgItem(hwnd, IDC_EXPENSES_SEARCHCLEAR);
+        MoveWindow(h, x,y, clearbtnSize.cx,clearbtnSize.cy, TRUE);
+
+        x = contentrc.left;
+        y += clearbtnSize.cy + ygap;
 
         // Listview
         h = GetDlgItem(hwnd, IDC_EXPENSES_VIEW);
-        MoveWindow(h, x,y, rc.right,rc.bottom, TRUE);
+        MoveWindow(h, x,y, contentwidth,contentheight-y, TRUE);
         SendMessage(h, LVM_SETCOLUMNWIDTH, 0, LVSCW_AUTOSIZE);
         SendMessage(h, LVM_SETCOLUMNWIDTH, 2, LVSCW_AUTOSIZE);
         SendMessage(h, LVM_SETCOLUMNWIDTH, 3, LVSCW_AUTOSIZE_USEHEADER);
 
     } else if (msg == WM_USER_REFRESH) {
-        HWND hlv = GetDlgItem(hwnd, IDC_EXPENSES_VIEW);
-        SendMessage(hlv, LVM_DELETEALLITEMS, 0, 0);
+        HWND h = GetDlgItem(hwnd, IDC_EXPENSES_SEARCH);
+        wchar_t wbuf[512];
+        GetWindowText(h, wbuf, countof(wbuf));
+        char *searchstr = UTF8StrFromWString(&scratch, wbuf);
+        int searchstr_len = strlen(searchstr);
+
+        h = GetDlgItem(hwnd, IDC_EXPENSES_VIEW);
+        SendMessage(h, LVM_DELETEALLITEMS, 0, 0);
 
         readExpenses(scratch, &data->expenses, data->ts);
         Expense *expenses = (Expense *) data->expenses.items;
+        int iItem = 0;
         for (int i=0; i < data->expenses.len; i++) {
             Arena scratch2 = scratch;
             Expense exp = expenses[i];
+
+            // Filter out expenses not matching searchstr
+            if (searchstr_len > 0 &&
+                StringSearchIgnoreCase(exp.desc, 0, searchstr) == -1 && 
+                StringSearchIgnoreCase(exp.cat, 0, searchstr) == -1) {
+                continue;
+            }
 
             char bufdate[32];
             struct tm tm;
@@ -371,23 +421,25 @@ LRESULT CALLBACK MainProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
 
             LVITEM item = {0};
             item.mask = LVIF_TEXT;
-            item.iItem = i; 
+            item.iItem = iItem; 
             item.iSubItem = 0;
-            item.pszText = WStringNew(&scratch2, bufdate);
-            SendMessage(hlv, LVM_INSERTITEM, 0, (LPARAM) &item);
+            item.pszText = WStringFromUTF8(&scratch2, bufdate);
+            SendMessage(h, LVM_INSERTITEM, 0, (LPARAM) &item);
 
             item.iSubItem = 1;
-            item.pszText = WStringNew(&scratch2, CSTR(exp.desc));
-            SendMessage(hlv, LVM_SETITEMTEXT, i, (LPARAM) &item);
+            item.pszText = WStringFromUTF8(&scratch2, CSTR(exp.desc));
+            SendMessage(h, LVM_SETITEMTEXT, iItem, (LPARAM) &item);
 
             item.iSubItem = 2;
             String samt = StringFormat(&scratch2, "%.2f", exp.amt);
-            item.pszText = WStringNew(&scratch2, CSTR(samt));
-            SendMessage(hlv, LVM_SETITEMTEXT, i, (LPARAM) &item);
+            item.pszText = WStringFromUTF8(&scratch2, CSTR(samt));
+            SendMessage(h, LVM_SETITEMTEXT, iItem, (LPARAM) &item);
 
             item.iSubItem = 3;
-            item.pszText = WStringNew(&scratch2, CSTR(exp.cat));
-            SendMessage(hlv, LVM_SETITEMTEXT, i, (LPARAM) &item);
+            item.pszText = WStringFromUTF8(&scratch2, CSTR(exp.cat));
+            SendMessage(h, LVM_SETITEMTEXT, iItem, (LPARAM) &item);
+
+            iItem++;
         }
         return 0;
 
@@ -404,20 +456,26 @@ LRESULT CALLBACK MainProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     } else if (msg == WM_COMMAND) {
         if (LOWORD(wp) == ID_FILE_EXIT) {
             PostQuitMessage(0);
+
         } else if (LOWORD(wp) == ID_VIEW_SELECTTIMESPAN) {
             int ret = DialogBoxParam(GetModuleHandle(NULL), MAKEINTRESOURCE(IDD_SELECTTIMESPAN), hwnd, TimeSpanDlgProc, (LPARAM) &data->ts);
             if (ret == IDOK) {
                 SendMessage(hwnd, WM_USER_REFRESH, 0, 0);
             }
+
+        } else if (LOWORD(wp) == IDC_EXPENSES_SEARCH && HIWORD(wp) == EN_CHANGE) {
+            // Typing in Search box
+            SendMessage(hwnd, WM_USER_REFRESH, 0, 0);
         }
         return 0;
 
     } else if (msg == WM_HOTKEY) {
-        if (LOWORD(lp) == MOD_CONTROL && HIWORD(lp) == 0x54) {
-            int ret = DialogBoxParam(GetModuleHandle(NULL), MAKEINTRESOURCE(IDD_SELECTTIMESPAN), hwnd, TimeSpanDlgProc, (LPARAM) &data->ts);
-            if (ret == IDOK) {
-                SendMessage(hwnd, WM_USER_REFRESH, 0, 0);
-            }
+        // CTRL-K
+        if (LOWORD(lp) == MOD_CONTROL && HIWORD(lp) == 0x4B) {
+            SetFocus(GetDlgItem(hwnd, IDC_EXPENSES_SEARCH));
+        // CTRL-T
+        } else if (LOWORD(lp) == MOD_CONTROL && HIWORD(lp) == 0x54) {
+            SendMessage(hwnd, WM_COMMAND, MAKEWORD(ID_VIEW_SELECTTIMESPAN, 0), 0);
         }
         return 0;
 
@@ -440,7 +498,7 @@ INT_PTR CALLBACK TimeSpanDlgProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
 
         HWND hyearedit = GetDlgItem(hwnd, IDC_YEAREDIT);
         String syear = StringFormat(&scratch, "%d", ts->date1.year);
-        SendMessage(hyearedit, WM_SETTEXT, 0, (LPARAM) WStringNew(&scratch, CSTR(syear)));
+        SendMessage(hyearedit, WM_SETTEXT, 0, (LPARAM) WStringFromUTF8(&scratch, CSTR(syear)));
 
         HWND hmonthcb = GetDlgItem(hwnd, IDC_MONTHCB);
         SendMessage(hmonthcb, CB_ADDSTRING, 0, (LPARAM) L"January");
@@ -511,7 +569,7 @@ INT_PTR CALLBACK TimeSpanDlgProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             GetWindowText(hyearedit, wyear, yearlen);
             int year = _wtoi(wyear);
             if (year == 0) {
-                MessageBox(hwnd, WStringNew(&scratch, "Please enter a valid year"), L"Error", MB_ICONERROR);
+                MessageBox(hwnd, WStringFromUTF8(&scratch, "Please enter a valid year"), L"Error", MB_ICONERROR);
                 return TRUE;
             }
 

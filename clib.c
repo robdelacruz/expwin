@@ -206,6 +206,18 @@ int StringSearch(String str, int startpos, char *searchstr) {
     }
     return -1;
 }
+int StringSearchIgnoreCase(String str, int startpos, char *searchstr) {
+    int searchstr_len = strlen(searchstr);
+    for (int i=startpos; i < str.len; i++) {
+        for (int isearch=0, istr=i; isearch < searchstr_len && istr < str.len; isearch++, istr++) {
+            if (toupper(str.bs[istr]) != toupper(searchstr[isearch]))
+                break;
+            if (isearch == searchstr_len-1) // Match found
+                return i;
+        }
+    }
+    return -1;
+}
 int StringEquals(String str, char *s) {
     int slen = strlen(s);
     if (str.len != slen)
