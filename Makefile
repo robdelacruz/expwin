@@ -4,17 +4,17 @@ CFLAGS+= -Wno-deprecated-declarations -Wno-unused-function -Wno-unused-variable 
 #CFLAGS+= -W --verbose
 LIBS=-lws2_32 -lgdi32 -lcomctl32
 
-all: t.exe
+all: wexp.exe
 
-t.res: t.rc
+wexp.res: wexp.rc
 	windres -o $@ -O coff $^
 
-t.exe: t.c t.res clib.c
+wexp.exe: wexp.c wexp.res clib.c
 	gcc -o $@ $^ $(CFLAGS) $(LIBS)
 
 t2.exe: t2.c clib.c
 	gcc -o $@ $^ $(CFLAGS) $(LIBS)
 
 clean:
-	rm t.exe t.res t2.exe
+	rm wexp.exe wexp.res t2.exe *.o
 
