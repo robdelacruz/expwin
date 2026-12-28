@@ -7,9 +7,10 @@
 #define ID_FILE_EXIT                101
 #define ID_HELP_ABOUT               102
 
-#define IDC_EXPENSES_VIEW           201
-#define IDC_EXPENSES_SEARCH_EDIT    202
-#define IDC_EXPENSES_SEARCH_CLEAR   203
+#define IDC_EXPENSES_SEARCH_EDIT    201
+#define IDC_EXPENSES_SEARCH_CLEAR   202
+#define IDC_EXPENSES_VIEW           203
+#define IDC_EXPENSES_CAPTION        204
 
 #define IDR_ACCEL1                  300
 #define ID_SELECT_TIMESPAN          301

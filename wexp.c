@@ -351,6 +351,13 @@ LRESULT CALLBACK MainProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         col.fmt = LVCFMT_LEFT;
         SendMessage(h, LVM_INSERTCOLUMN, 3, (LPARAM) &col);
 
+        h = CreateWindow(
+            L"STATIC", L"Static control",
+            WS_CHILD | WS_VISIBLE,
+            0,0,0,0,
+            hwnd, (HMENU) IDC_EXPENSES_CAPTION, hinst, NULL
+        );
+
         SendMessage(hwnd, WM_USER_REFRESH, 0, 0);
 
         return 0;
@@ -396,15 +403,31 @@ LRESULT CALLBACK MainProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         x = contentrc.left;
         y += clearbtnSize.cy + ygap;
 
+        // Caption
+        int captionHeight = 20;
+        h = GetDlgItem(hwnd, IDC_EXPENSES_CAPTION);
+        MoveWindow(h, x,contentrc.bottom-captionHeight, contentwidth,captionHeight, TRUE);
+
         // Listview
         h = GetDlgItem(hwnd, IDC_EXPENSES_VIEW);
-        MoveWindow(h, x,y, contentwidth,contentheight-y, TRUE);
+        MoveWindow(h, x,y, contentwidth,contentheight-y-captionHeight, TRUE);
         SendMessage(h, LVM_SETCOLUMNWIDTH, 0, LVSCW_AUTOSIZE);
         SendMessage(h, LVM_SETCOLUMNWIDTH, 2, LVSCW_AUTOSIZE);
         SendMessage(h, LVM_SETCOLUMNWIDTH, 3, LVSCW_AUTOSIZE_USEHEADER);
 
     } else if (msg == WM_USER_REFRESH) {
-        HWND h = GetDlgItem(hwnd, IDC_EXPENSES_SEARCH_EDIT);
+        // Display current timespan (Ex. "December 2026", "2026")
+        HWND h = GetDlgItem(hwnd, IDC_EXPENSES_CAPTION);
+        char buf[1024];
+        TimeSpan ts = data->ts;
+        time_t t1 = date_from_cal(ts.date1.year, ts.date1.month, ts.date1.day);
+        if (ts.rangetype == RANGE_MONTH)
+            date_strftime(t1, "%B %Y Expenses", buf, sizeof(buf));
+        else if (ts.rangetype == RANGE_YEAR)
+            date_strftime(t1, "%Y Expenses", buf, sizeof(buf));
+        SetWindowText(h, WStringFromUTF8(&scratch, buf));
+
+        h = GetDlgItem(hwnd, IDC_EXPENSES_SEARCH_EDIT);
         wchar_t wbuf[512];
         GetWindowText(h, wbuf, countof(wbuf));
         char *searchstr = UTF8StrFromWString(&scratch, wbuf);
@@ -454,6 +477,12 @@ LRESULT CALLBACK MainProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
 
             iItem++;
         }
+
+        // Select first row
+        LVITEM lvi = {0};
+        lvi.stateMask = LVIS_SELECTED | LVIS_FOCUSED;
+        lvi.state = LVIS_SELECTED | LVIS_FOCUSED;
+        SendMessage(h, LVM_SETITEMSTATE, 0, (LPARAM) &lvi);
         return 0;
 
     } else if (msg == WM_PAINT) {
@@ -475,6 +504,7 @@ LRESULT CALLBACK MainProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             int ret = DialogBoxParam(GetModuleHandle(NULL), MAKEINTRESOURCE(IDD_SELECTTIMESPAN), hwnd, TimeSpanDlgProc, (LPARAM) &data->ts);
             if (ret == IDOK) {
                 SendMessage(hwnd, WM_USER_REFRESH, 0, 0);
+                SetFocus(GetDlgItem(hwnd, IDC_EXPENSES_VIEW));
             }
 
         } else if (LOWORD(wp) == ID_SELECT_SEARCH) {
@@ -491,8 +521,7 @@ LRESULT CALLBACK MainProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             }
 
         } else if (LOWORD(wp) == IDC_EXPENSES_SEARCH_EDIT && HIWORD(wp) == EN_CHANGE) {
-            // Don't do a search after every keystroke, instead delay the search by nWaitMS miliseconds
-            // to accumulate any additional keystrokes before doing the search.
+            // Incremental search: wait nWaitMS ms before doing the search to minimize search/redraws.
             int nWaitMS = 250;
             KillTimer(hwnd, IDT_SEARCH);
             SetTimer(hwnd, IDT_SEARCH, nWaitMS, NULL);
@@ -514,6 +543,8 @@ LRESULT CALLBACK MainProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             if (nmh->code == USER_EN_RETURN || nmh->code == USER_EN_ESCAPE) {
                 SetFocus(GetDlgItem(hwnd, IDC_EXPENSES_VIEW));
             }
+            return 0;
+
         }
     }
 
@@ -530,12 +561,16 @@ LRESULT CALLBACK SearchEditProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp, UINT_
             nmh.idFrom = GetDlgCtrlID(hwnd);
             nmh.hwndFrom = hwnd;
             SendMessage(GetParent(hwnd), WM_NOTIFY, nmh.idFrom, (LPARAM) &nmh);
+            return 0;
+
         } else if (wp == VK_ESCAPE) {
             NMHDR nmh;
             nmh.code = USER_EN_ESCAPE;
             nmh.idFrom = GetDlgCtrlID(hwnd);
             nmh.hwndFrom = hwnd;
             SendMessage(GetParent(hwnd), WM_NOTIFY, nmh.idFrom, (LPARAM) &nmh);
+            return 0;
+
         }
     }
     return DefSubclassProc(hwnd, msg, wp, lp);
