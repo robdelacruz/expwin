@@ -24,7 +24,8 @@
 #endif
 
 LRESULT CALLBACK MainProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp);
-INT_PTR CALLBACK TimeSpanDlgProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp);
+LRESULT CALLBACK TimeSpanDlgProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp);
+LRESULT CALLBACK SearchEditProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR uIDSubclass, DWORD_PTR dwRefData);
 
 #define LPCREATEPARAMS(lparam) ((CREATESTRUCT *)lparam)->lpCreateParams
 #define SetWindowUserData(hwnd, p) SetWindowLongPtr(hwnd, GWLP_USERDATA, (LONG_PTR) p)
@@ -73,7 +74,7 @@ void printLastError() {
 wchar_t *WStringFromUTF8(Arena *arena, char *src) {
     // Allocate space for wstr
     int wstr_len = MultiByteToWideChar(CP_UTF8, 0, src, -1, NULL, 0);
-    assert(wstr_len > 0);
+    assert(wstr_len >= 0);
     wchar_t *wstr = ArenaAlloc(arena, wstr_len*sizeof(wchar_t));
 
     // Convert src to wstr
@@ -82,18 +83,18 @@ wchar_t *WStringFromUTF8(Arena *arena, char *src) {
 }
 
 // Convert wchar str to UTF-8 str
-char *UTF8StrFromWString(Arena *arena, wchar_t *wstr) {
+char *UTF8StrFromWString(Arena *arena, wchar_t *src) {
+    // Allocate space for cstr
     int slen = WideCharToMultiByte(CP_UTF8, WC_NO_BEST_FIT_CHARS | WC_COMPOSITECHECK | WC_DEFAULTCHAR,
-                                   wstr, -1, NULL, 0, NULL, NULL);
-    assert(slen != ERROR_INVALID_PARAMETER);
-    assert(slen != ERROR_INVALID_FLAGS);
-    assert(slen != ERROR_NO_UNICODE_TRANSLATION);
-    char *buf = ArenaAlloc(arena, slen);
+                                   src, -1, NULL, 0, NULL, NULL);
+    assert(slen >= 0);
+    char *cstr = ArenaAlloc(arena, slen);
 
+    // Convert src to cstr
     int z = WideCharToMultiByte(CP_UTF8, WC_NO_BEST_FIT_CHARS | WC_COMPOSITECHECK | WC_DEFAULTCHAR,
-                                wstr, -1, buf, slen, NULL, NULL);
+                                src, -1, cstr, slen, NULL, NULL);
     assert(z == slen);
-    return buf;
+    return cstr;
 }
 
 void getExpenseFilename(String *retFilename) {
@@ -303,6 +304,7 @@ LRESULT CALLBACK MainProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             0,0,0,0,
             hwnd, (HMENU) IDC_EXPENSES_SEARCH_EDIT, hinst, NULL
         );
+        SetWindowSubclass(h, SearchEditProc, 0, 0);
         SetFocus(h);
 
         CreateWindow(
@@ -476,12 +478,25 @@ LRESULT CALLBACK MainProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             }
 
         } else if (LOWORD(wp) == ID_SELECT_SEARCH) {
-            SetFocus(GetDlgItem(hwnd, IDC_EXPENSES_SEARCH_EDIT));
+            HWND h = GetDlgItem(hwnd, IDC_EXPENSES_SEARCH_EDIT);
+            SetFocus(h);
+            SendMessage(h, EM_SETSEL, 0, -1);
+
+        } else if (LOWORD(wp) == IDC_EXPENSES_SEARCH_CLEAR || LOWORD(wp) == ID_SELECT_CLEAR) {
+            HWND h = GetDlgItem(hwnd, IDC_EXPENSES_SEARCH_EDIT);
+            if (SendMessage(h, WM_GETTEXTLENGTH, 0, 0) > 0) {
+                SendMessage(h, WM_SETTEXT, 0, (LPARAM) L"");
+                h = GetDlgItem(hwnd, IDC_EXPENSES_SEARCH_EDIT);
+                SetFocus(h);
+            }
 
         } else if (LOWORD(wp) == IDC_EXPENSES_SEARCH_EDIT && HIWORD(wp) == EN_CHANGE) {
-            // Typing in Search box
+            // Don't do a search after every keystroke, instead delay the search by nWaitMS miliseconds
+            // to accumulate any additional keystrokes before doing the search.
+            int nWaitMS = 250;
             KillTimer(hwnd, IDT_SEARCH);
-            SetTimer(hwnd, IDT_SEARCH, 250, NULL);
+            SetTimer(hwnd, IDT_SEARCH, nWaitMS, NULL);
+
         }
         return 0;
 
@@ -492,11 +507,41 @@ LRESULT CALLBACK MainProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         }
         return 0;
 
+    } else if (msg == WM_NOTIFY) {
+        if (wp == IDC_EXPENSES_SEARCH_EDIT) {
+            LPNMHDR nmh = (LPNMHDR) lp;
+            // Set focus to expenses listview when ENTER or ESC pressed on search
+            if (nmh->code == USER_EN_RETURN || nmh->code == USER_EN_ESCAPE) {
+                SetFocus(GetDlgItem(hwnd, IDC_EXPENSES_VIEW));
+            }
+        }
     }
+
 	return DefWindowProc(hwnd, msg, wp, lp);
 }
 
-INT_PTR CALLBACK TimeSpanDlgProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
+// Search edit control subclassed event handler
+LRESULT CALLBACK SearchEditProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR uIDSubclass, DWORD_PTR dwRefData) {
+    // Notify parent window when RETURN key pressed
+    if (msg == WM_KEYUP) {
+        if (wp == VK_RETURN) {
+            NMHDR nmh;
+            nmh.code = USER_EN_RETURN;
+            nmh.idFrom = GetDlgCtrlID(hwnd);
+            nmh.hwndFrom = hwnd;
+            SendMessage(GetParent(hwnd), WM_NOTIFY, nmh.idFrom, (LPARAM) &nmh);
+        } else if (wp == VK_ESCAPE) {
+            NMHDR nmh;
+            nmh.code = USER_EN_ESCAPE;
+            nmh.idFrom = GetDlgCtrlID(hwnd);
+            nmh.hwndFrom = hwnd;
+            SendMessage(GetParent(hwnd), WM_NOTIFY, nmh.idFrom, (LPARAM) &nmh);
+        }
+    }
+    return DefSubclassProc(hwnd, msg, wp, lp);
+}
+
+LRESULT CALLBACK TimeSpanDlgProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     DECLARE_ARENA(scratch, 4096);
 
     if (msg == WM_INITDIALOG)

@@ -14,6 +14,7 @@
 #define IDR_ACCEL1                  300
 #define ID_SELECT_TIMESPAN          301
 #define ID_SELECT_SEARCH            302
+#define ID_SELECT_CLEAR             303
 
 #define IDD_SELECTTIMESPAN          1000
 #define IDC_TIMESPAN_MONTH          1001
@@ -28,5 +29,8 @@
 #define IDT_SEARCH                  2001
 
 #define WM_USER_REFRESH             (WM_USER+1)
+
+#define USER_EN_RETURN              1
+#define USER_EN_ESCAPE              2
 
 #endif
