@@ -305,7 +305,6 @@ LRESULT CALLBACK MainProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             hwnd, (HMENU) IDC_EXPENSES_SEARCH_EDIT, hinst, NULL
         );
         SetWindowSubclass(h, SearchEditProc, 0, 0);
-        SetFocus(h);
 
         CreateWindow(
             L"BUTTON", L"Clear",
@@ -359,6 +358,7 @@ LRESULT CALLBACK MainProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         );
 
         SendMessage(hwnd, WM_USER_REFRESH, 0, 0);
+        SetFocus(GetDlgItem(hwnd, IDC_EXPENSES_VIEW));
 
         return 0;
 
@@ -483,6 +483,7 @@ LRESULT CALLBACK MainProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         lvi.stateMask = LVIS_SELECTED | LVIS_FOCUSED;
         lvi.state = LVIS_SELECTED | LVIS_FOCUSED;
         SendMessage(h, LVM_SETITEMSTATE, 0, (LPARAM) &lvi);
+
         return 0;
 
     } else if (msg == WM_PAINT) {
@@ -504,8 +505,9 @@ LRESULT CALLBACK MainProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             int ret = DialogBoxParam(GetModuleHandle(NULL), MAKEINTRESOURCE(IDD_SELECTTIMESPAN), hwnd, TimeSpanDlgProc, (LPARAM) &data->ts);
             if (ret == IDOK) {
                 SendMessage(hwnd, WM_USER_REFRESH, 0, 0);
-                SetFocus(GetDlgItem(hwnd, IDC_EXPENSES_VIEW));
+                SetWindowText(GetDlgItem(hwnd, IDC_EXPENSES_SEARCH_EDIT), L"");
             }
+            SetFocus(GetDlgItem(hwnd, IDC_EXPENSES_VIEW));
 
         } else if (LOWORD(wp) == ID_SELECT_SEARCH) {
             HWND h = GetDlgItem(hwnd, IDC_EXPENSES_SEARCH_EDIT);
