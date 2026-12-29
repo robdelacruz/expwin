@@ -18,14 +18,16 @@
 #define ID_SELECT_CLEAR             303
 
 #define IDD_SELECTTIMESPAN          1000
-#define IDC_TIMESPAN_MONTH          1001
-#define IDC_TIMESPAN_YEAR           1002
-#define IDC_TIMESPAN_RANGE          1003
-#define IDC_YEAREDIT                1004
-#define IDC_YEARSPIN                1005
-#define IDC_MONTHCB                 1006
-#define IDC_YEARLABEL               1007
-#define IDC_MONTHLABEL              1008
+#define IDC_TIMESPAN_GROUP          1001
+#define IDC_TIMESPAN_MONTH          1002
+#define IDC_TIMESPAN_YEAR           1003
+#define IDC_TIMESPAN_RANGE          1004
+#define IDC_SELECTDATE_GROUP        1005
+#define IDC_YEAREDIT                1006
+#define IDC_YEARSPIN                1007
+#define IDC_MONTHCB                 1008
+#define IDC_YEARLABEL               1009
+#define IDC_MONTHLABEL              1010
 
 #define IDT_SEARCH                  2001
 
