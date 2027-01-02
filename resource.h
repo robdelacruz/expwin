@@ -3,31 +3,31 @@
 
 #define IDC_STATIC                  -1
 
-#define IDR_MAIN_MENU               100
-#define ID_FILE_EXIT                101
-#define ID_HELP_ABOUT               102
+#define IDR_MENU                    100
+#define IDM_EXIT                    101
+#define IDM_ABOUT                   102
+#define IDM_CALRANGE                103
+#define IDM_CUSTOMRANGE             104
 
-#define IDC_EXPENSES_SEARCH_EDIT    201
-#define IDC_EXPENSES_SEARCH_CLEAR   202
-#define IDC_EXPENSES_VIEW           203
-#define IDC_EXPENSES_CAPTION        204
+#define IDC_SEARCH                  201
+#define IDC_CLEAR                   202
+#define IDC_LISTVIEW                203
+#define IDC_LISTVIEW_CAPTION        204
 
 #define IDR_ACCEL1                  300
-#define ID_SELECT_TIMESPAN          301
-#define ID_SELECT_SEARCH            302
-#define ID_SELECT_CLEAR             303
+#define ID_ACC_SETRANGE             301
+#define ID_ACC_SEARCH               302
+#define ID_ACC_CLEAR                303
 
-#define IDD_SELECTTIMESPAN          1000
-#define IDC_TIMESPAN_GROUP          1001
-#define IDC_TIMESPAN_MONTH          1002
-#define IDC_TIMESPAN_YEAR           1003
-#define IDC_TIMESPAN_RANGE          1004
-#define IDC_SELECTDATE_GROUP        1005
-#define IDC_YEAREDIT                1006
-#define IDC_YEARSPIN                1007
-#define IDC_MONTHCB                 1008
-#define IDC_YEARLABEL               1009
-#define IDC_MONTHLABEL              1010
+#define IDD_CALRANGE                400
+#define IDC_YEAR                    401
+#define IDC_YEARSPIN                402
+#define IDC_MONTH                   403
+#define IDC_ENTIREYEAR              404
+
+#define IDD_CUSTOMRANGE             500
+#define IDC_STARTDATE               501
+#define IDC_ENDDATE                 502
 
 #define IDT_SEARCH                  2001
 
